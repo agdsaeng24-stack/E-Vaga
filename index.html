@@ -1698,9 +1698,6 @@ function abrirAba(k) {
     if (k == 'ocor') {
         S.nw = 0;
     }
-    if (k != 'veic') {
-        rotaPendente = null;
-    }
     S.tab = k;
     S.sel = null;
     S.cg = null;
@@ -2155,7 +2152,7 @@ function exibirInformacoes(e) {
 <div class="row">${[...e.ch].map((c, i) => `<span class="st" style="--c:${SL[c][1]}">#${i + 1} ${SL[c][0]}</span>`).join('')}</div>${Object.entries(e.mot || {}).map(([n, m]) => `<p class="mut">Motivo do carregador #${n}: ${esc(m)}</p>`).join('')}
 <dl><dt>Conectores</dt><dd>${e.c.map(esc).join(', ')} ${temVeiculo() ? '(' + (ok ? 'serve no seu carro' : 'não serve no seu carro') + ')' : ''}</dd><dt>Potência</dt><dd>${e.kw} kW</dd><dt>Preço</dt><dd>R$ ${e.p.toFixed(2).replace('.', ',')} por kWh (simulado)</dd><dt>Horário de funcionamento</dt><dd>${esc(hrs(e))}</dd><dt>Carga 20% a 80%</dt><dd>${e.kw ? 'cerca de ' + Math.round(36 / e.kw / .9 * 60) + ' min (bateria de 60 kWh)' : '-'}</dd><dt>Atualizado em</dt><dd>${quando(e.ua)}</dd><dt>Confiabilidade</dt><dd>${e.cf}</dd><dt>Nota média</dt><dd>${avg(e)} de 5 (${e.r.length} avaliações)</dd></dl>
 <p class="mut">Endereço, conectores e potência vêm de fontes públicas. Preço e status em tempo real são simulados nesta demonstração.</p>
-<h3>Comentários</h3>${e.cm.slice(0, 5).map(c => `<p class="cm">${esc(c)}</p>`).join('') || '<p class="mut">Ainda sem comentários.</p>'}${temVeiculo() ? '' : '<p class="err">Cadastre um veículo para traçar a rota até este posto.</p>'}<div class="row">${temVeiculo() ? `<button class="b" onclick="solicitarRota()" ${e.lat == null ? 'disabled' : ''}>Calcular rota</button>` : `<button class="b" onclick="irParaCadastroVeiculo(${e.id})">Cadastrar veículo para ver a rota</button>`}<button class="b o"
+<h3>Comentários</h3>${e.cm.slice(0, 5).map(c => `<p class="cm">${esc(c)}</p>`).join('') || '<p class="mut">Ainda sem comentários.</p>'}<div class="row"><button class="b" onclick="solicitarRota()" ${e.lat == null ? 'disabled' : ''}>Calcular rota</button><button class="b o"
     onclick="S.mode='aval';S.star=0;renderizarPainel()">Avaliar</button><button class="b o"
     onclick="S.mode='prob';renderizarPainel()">Registrar problema</button></div>`;
 }
@@ -2171,26 +2168,8 @@ function voltarParaLista() {
 // UC06 – CALCULAR ROTA
 // Fronteira: F-CALCULARROTA | Controle: C-CALCULARROTA | Entidade: E-ELETROPOSTO, E-VEICULO, E-CARREGADOR
 // -----------------------------------------------------------------------------
-// Posto que o usuário queria ir quando foi mandado cadastrar um veículo (a rota abre sozinha depois do cadastro).
-let rotaPendente = null;
-// Leva o usuário ao cadastro de veículo; guarda o posto para continuar a rota depois.
-function irParaCadastroVeiculo(id) {
-    rotaPendente = id != null ? id : S.sel;
-    clearRoute();
-    S.sel = null;
-    S.mode = 'info';
-    S.tab = 'veic';
-    S.vedit = null;
-    S.vsub = 'novo';
-    renderizarPainel();
-    toast('Cadastre um veículo para traçar a rota até o eletroposto.');
-}
-// Inicia o modo de rota até o posto selecionado. Sem veículo cadastrado, não deixa seguir.
+// Inicia o modo de rota até o posto selecionado (RN03). Sem veículo cadastrado a rota sai igual; só a compatibilidade e a autonomia ficam de fora.
 async function solicitarRota() {
-    if (!temVeiculo()) {
-        irParaCadastroVeiculo(S.sel);
-        return;
-    }
     const e = gE(S.sel);
     S.mode = 'rota';
     clearRoute();
@@ -2211,10 +2190,14 @@ function distM(a, b) {
     const x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2;
     return 2 * 6371000 * Math.asin(Math.sqrt(x));
 }
-// Rota pelas ruas: tenta a Routes API (REST) e, se falhar, o DirectionsService do Maps JS. Devolve null se nenhuma funcionar.
+// Instante da última falha do Google (cota ou chave): por 10 min a rota vai direto para o OSRM, sem gastar pedidos.
+let googleRotaFalhou = 0;
+// Rota pelas ruas: tenta a Routes API (REST), depois o DirectionsService do Maps JS e, por último, o OSRM
+// (serviço gratuito do OpenStreetMap, sem chave). Devolve null se nenhum funcionar.
 async function rotaPelasRuas(e) {
     const erros = [];
-    try {
+    const pularGoogle = Date.now() - googleRotaFalhou < 600000;
+    if (!pularGoogle) try {
         const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
             method: 'POST',
             headers: {
@@ -2241,9 +2224,10 @@ async function rotaPelasRuas(e) {
         };
     } catch (err) {
         erros.push('Routes API: ' + (err.message || err));
+        googleRotaFalhou = Date.now();
         console.warn('[rota] Routes API falhou, tentando DirectionsService:', err.message || err);
     }
-    try {
+    if (!pularGoogle) try {
         const res = await new Promise((ok, no) => new google.maps.DirectionsService().route({
             origin: S.pos,
             destination: { lat: e.lat, lng: e.lng },
@@ -2259,7 +2243,23 @@ async function rotaPelasRuas(e) {
         erros.push(err.message || String(err));
         console.warn('[rota] DirectionsService falhou:', err.message || err);
     }
+    try {
+        const u = 'https://router.project-osrm.org/route/v1/driving/' + S.pos.lng + ',' + S.pos.lat + ';' + e.lng + ',' + e.lat + '?overview=full&geometries=geojson';
+        const j = await (await fetch(u)).json();
+        if (j.code != 'Ok' || !j.routes || !j.routes[0]) {
+            throw new Error('OSRM: ' + (j.message || j.code));
+        }
+        const x = j.routes[0];
+        return {
+            rt: { km: x.distance / 1000, min: Math.max(1, Math.round(x.duration / 60)) },
+            path: x.geometry.coordinates.map(c => ({ lat: c[1], lng: c[0] }))
+        };
+    } catch (err) {
+        erros.push(err.message || String(err));
+        console.warn('[rota] OSRM falhou:', err.message || err);
+    }
     rotaErro = erros.join(' | ');
+    console.warn('[rota] nenhuma rota pelas ruas:', rotaErro);
     return null;
 }
 
@@ -2268,11 +2268,6 @@ async function rotaPelasRuas(e) {
 async function calcularRota(forcar) {
     const e = gE(S.sel);
     if (!e || e.lat == null) {
-        return;
-    }
-    // Sem veículo cadastrado não há rota.
-    if (!temVeiculo()) {
-        clearRoute();
         return;
     }
     // Recalcula só se andou mais de 60 m ou se passaram 30 s desde o último cálculo.
@@ -2332,11 +2327,6 @@ async function calcularRota(forcar) {
 
 // Painel da rota: distância, tempo, compatibilidade do conector e alternativas livres.
 function exibirRota(e) {
-    if (!temVeiculo()) {
-        return `<h2>Veículo necessário</h2>
-<p class="err">Para traçar a rota até ${esc(e.n)}, cadastre um veículo.</p>
-<div class="row"><button class="b" onclick="irParaCadastroVeiculo(${e.id})">Cadastrar veículo</button></div>`;
-    }
     const t = S.rt;
     if (!t) {
         return '<h2>Calculando rota…</h2>';
@@ -2346,7 +2336,7 @@ function exibirRota(e) {
     const alt = E.filter(x => x.id != e.id && x.lat != null && av(x) && (!tv || x.c.includes(S.v.conn))).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
     return `<h2>Rota até ${esc(e.n)}</h2>
 <p class="mut">A rota é recalculada conforme a sua localização em tempo real muda.</p>
-<dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd>${tv ? `<dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd>` : '<dt>Veículo</dt><dd>Cadastre um veículo para ver a compatibilidade.</dd>'}</dl>${tv && t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${t.est ? '<p class="err">Não foi possível traçar o trajeto pelas ruas agora. A linha tracejada mostra só a direção em linha reta. Tente de novo em instantes ou use o Google Maps abaixo.</p><p class=\"mut\">Detalhe técnico: ' + esc(rotaErro) + '</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
+<dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd>${tv ? `<dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd>` : '<dt>Veículo</dt><dd>Cadastre um veículo para ver a compatibilidade.</dd>'}</dl>${tv && t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${t.est ? '<p class="err">Não foi possível traçar o trajeto pelas ruas agora. A linha tracejada mostra só a direção em linha reta. Tente de novo em instantes ou use o Google Maps abaixo.</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
 <div class="row"><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}&travelmode=driving">Abrir no Google Maps</a></div>
 <h3>${tv ? 'Alternativas livres e compatíveis' : 'Alternativas livres'}</h3>${alt.map(a => `<button class="it" style="--c:${col(a)}" onclick="selecionarEletroposto(${a.id})"><b>${esc(a.n)}</b><span>${dist(a).toFixed(1)} km, ${mins(a)} min</span></button>`).join('') || '<p class="mut">Nenhuma agora.</p>'}`;
 }
@@ -2918,15 +2908,6 @@ function salvarVeiculo() {
         S.vedit = null;
         S.vsub = 'lista';
         await persistirVeiculos(editando ? 'Veículo atualizado.' : 'Veículo cadastrado.');
-        // Veio de "Cadastrar veículo para ver a rota": retoma o trajeto até o posto escolhido.
-        if (rotaPendente != null && temVeiculo()) {
-            const alvo = rotaPendente;
-            rotaPendente = null;
-            if (gE(alvo)) {
-                selecionarEletroposto(alvo);
-                await solicitarRota();
-            }
-        }
     });
 }
 // Define qual veículo da conta fica em uso.
