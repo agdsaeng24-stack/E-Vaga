@@ -2,7 +2,7 @@
 
 Sistema web para localizar eletropostos em Manaus: o motorista vê no mapa os carregadores livres e compatíveis com o seu veículo, calcula a rota, avalia o eletroposto e registra problemas; operadores atualizam os eletropostos da sua organização; o gestor público acompanha a rede; o administrador gerencia organizações, perfis e códigos de credenciamento.
 
-- **Site publicado:** https://deft-vacherin-d36e88.netlify.app
+- **Site publicado:** [https://steady-pasca-b4cc80.netlify.app/]
 - **Perfis:** Visitante (sem conta), Cidadão, Operador, Gestor público e Administrador
 - **Tecnologias:** HTML e JavaScript em página única (sem framework), Supabase (banco PostgreSQL, login e tempo real), Google Maps (mapa, endereços e rotas), Netlify (publicação)
 - **Banco de dados:** `banco.sql` (tabelas, regras de segurança RLS, gatilhos de notificação e funções)
