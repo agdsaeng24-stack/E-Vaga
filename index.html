@@ -975,6 +975,7 @@ const em = x => {
         [/Invalid login/i, 'E-mail ou senha incorretos.'],
         [/already registered/i, 'Este e-mail já tem conta. Use Entrar.'],
         [/row-level security|permission denied/i, 'Você não tem permissão para esta ação.'],
+        [/veiculo/i, 'O banco não tem a coluna "veiculo" em profiles. Rode o SQL de veículos no Supabase.'],
         [/Password should|at least 6/i, 'A senha precisa ter 6 caracteres ou mais.'],
         [/rate limit|security purposes/i, 'Muitas tentativas. Aguarde um pouco.'],
         [/not confirmed/i, 'Confirme seu e-mail antes de entrar.'],
@@ -1159,7 +1160,7 @@ async function API(p, b) {
         return chk(await sb.from('profiles').select('id,nome,email,role,org,cpf').order('nome'));
     }
     if (p == 'salvarVeiculo') {
-        chk(await sb.from('profiles').update({ veiculo: b }).eq('id', u.id));
+        await upd(sb.from('profiles').update({ veiculo: b }).eq('id', u.id));
     } else if (p == 'atualizarSenha') {
         chk(await sb.auth.signInWithPassword({ email: u.email, password: b.atual }));
         chk(await sb.auth.updateUser({ password: b.nova }));
@@ -1723,7 +1724,7 @@ const abasDoPerfil = () => {
         return [['painel', 'Painel'], ['rel', 'Relatório'], ['adm', 'Eletropostos'], ['usr', 'Usuários'], ['ops', 'Operadores'], ['conta', 'Conta']];
     }
     // Cidadão (motorista)
-    return [['busca', 'Buscar'], ['veic', 'Veículo'], ['ativ', 'Atividade' + (S.not.some(n => !n.l) ? ' ●' : '')], ['conta', 'Conta']];
+    return [['busca', 'Buscar'], ['veic', 'Meus veículos'], ['ativ', 'Atividade' + (S.not.some(n => !n.l) ? ' ●' : '')], ['conta', 'Conta']];
 };
 
 // Desenha o painel lateral: barra de abas + conteúdo da aba atual, mantendo a rolagem. Também atualiza o mapa.
@@ -2726,7 +2727,18 @@ function definirVeiculoAtivo() {
 async function persistirVeiculos(msg) {
     definirVeiculoAtivo();
     if (S.user) {
-        await API('salvarVeiculo', { lista: S.vs, ativo: S.vid });
+        try {
+            await API('salvarVeiculo', { lista: S.vs, ativo: S.vid });
+        } catch (x) {
+            // Não gravou: restaura a lista que está salva na conta, para a tela não mostrar algo que não existe.
+            try {
+                carregarVeiculos((await API('consultarPerfil', {})).user.v);
+            } catch (_) {
+                // sem sessão: o act() trata
+            }
+            renderizarPainel();
+            throw x;
+        }
     }
     renderizarPainel();
     toast(msg);
