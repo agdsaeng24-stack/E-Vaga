@@ -949,6 +949,8 @@ const mins = e => Math.round(dist(e) * 2.6 + 2);
 const rng = () => S.v.aut * S.v.bat / 100;
 // Verdadeiro só quando existe um veículo cadastrado (o veículo padrão é interno e não deve aparecer como dado do usuário).
 const temVeiculo = () => S.vs.length > 0;
+// Data e hora da última atualização (RNF07 e RN07), por exemplo 18/11, 14:30.
+const quando = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // Demanda simulada (25% a 89%) do posto. É um valor fictício e estável para a demonstração.
 const dem = e => 25 + ((e.id * 37 + e.kw) % 65);
 // Guarda o temporizador da mensagem atual para poder reiniciá-lo.
@@ -1024,6 +1026,7 @@ async function loadState() {
             ch: e.ch,
             cf: e.cf,
             u: Math.max(0, Math.round((Date.now() - new Date(e.updated_at)) / 60000)),
+            ua: e.updated_at,
             r: rv.filter(x => x.station_id == e.id).map(x => x.star),
             cm: rv.filter(x => x.station_id == e.id && x.comment).map(x => x.comment),
             mot: Object.fromEntries(lg.filter(x => x.station_id == e.id).filter((x, i, a) => a.findIndex(y => y.numero == x.numero) == i).filter(x => x.status == 'm' || x.status == 'f').map(x => [x.numero, x.motivo]))
@@ -2049,7 +2052,7 @@ function exibirResultados() {
     class="b o"
     onclick="geo()">Usar minha localização</button></div>
 </form>
-<h3>${l.length} de ${E.length} eletropostos</h3>${l.map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km, cerca de ' + mins(e) + ' min'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p>Nenhum eletroposto atende a esses filtros. Tente remover algum.</p>'}`;
+<h3>${l.length} de ${E.length} eletropostos</h3>${l.map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km, cerca de ' + mins(e) + ' min'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado em ${quando(e.ua)}</span></button>`).join('') || '<p>Nenhum eletroposto atende a esses filtros. Tente remover algum.</p>'}`;
 }
 
 // Aplica os filtros digitados na busca e registra no histórico.
@@ -2147,7 +2150,7 @@ function exibirInformacoes(e) {
     return `<h2>${esc(e.n)}</h2>
 <div class="mut">${esc(e.addr || e.b + ', Manaus')}<br>Operador: ${esc(e.op)}</div>${av(e) ? '' : '<p class="err">Nenhum carregador livre agora.</p>'}<h3>Carregadores</h3>
 <div class="row">${[...e.ch].map((c, i) => `<span class="st" style="--c:${SL[c][1]}">#${i + 1} ${SL[c][0]}</span>`).join('')}</div>${Object.entries(e.mot || {}).map(([n, m]) => `<p class="mut">Motivo do carregador #${n}: ${esc(m)}</p>`).join('')}
-<dl><dt>Conectores</dt><dd>${e.c.map(esc).join(', ')} ${temVeiculo() ? '(' + (ok ? 'serve no seu carro' : 'não serve no seu carro') + ')' : ''}</dd><dt>Potência</dt><dd>${e.kw} kW</dd><dt>Preço</dt><dd>R$ ${e.p.toFixed(2).replace('.', ',')} por kWh (simulado)</dd><dt>Horário de funcionamento</dt><dd>${esc(hrs(e))}</dd><dt>Carga 20% a 80%</dt><dd>${e.kw ? 'cerca de ' + Math.round(36 / e.kw / .9 * 60) + ' min (bateria de 60 kWh)' : '-'}</dd><dt>Atualizado</dt><dd>há ${e.u} min</dd><dt>Confiabilidade</dt><dd>${e.cf}</dd><dt>Nota média</dt><dd>${avg(e)} de 5 (${e.r.length} avaliações)</dd></dl>
+<dl><dt>Conectores</dt><dd>${e.c.map(esc).join(', ')} ${temVeiculo() ? '(' + (ok ? 'serve no seu carro' : 'não serve no seu carro') + ')' : ''}</dd><dt>Potência</dt><dd>${e.kw} kW</dd><dt>Preço</dt><dd>R$ ${e.p.toFixed(2).replace('.', ',')} por kWh (simulado)</dd><dt>Horário de funcionamento</dt><dd>${esc(hrs(e))}</dd><dt>Carga 20% a 80%</dt><dd>${e.kw ? 'cerca de ' + Math.round(36 / e.kw / .9 * 60) + ' min (bateria de 60 kWh)' : '-'}</dd><dt>Atualizado em</dt><dd>${quando(e.ua)}</dd><dt>Confiabilidade</dt><dd>${e.cf}</dd><dt>Nota média</dt><dd>${avg(e)} de 5 (${e.r.length} avaliações)</dd></dl>
 <p class="mut">Endereço, conectores e potência vêm de fontes públicas. Preço e status em tempo real são simulados nesta demonstração.</p>
 <h3>Comentários</h3>${e.cm.slice(0, 5).map(c => `<p class="cm">${esc(c)}</p>`).join('') || '<p class="mut">Ainda sem comentários.</p>'}<div class="row"><button class="b" onclick="solicitarRota()" ${e.lat == null ? 'disabled' : ''}>Calcular rota</button><button class="b o"
     onclick="S.mode='aval';S.star=0;renderizarPainel()">Avaliar</button><button class="b o"
@@ -2572,7 +2575,7 @@ function exibirMeusEletropostos() {
 <div><b>${S.occ.filter(o => gE(o.e) && gE(o.e).op == S.op && o.s != 'Resolvida').length}</b><span>Ocorrências</span></div>
 </div>
 <p class="mut">Toque num carregador para mudar o status.</p>${exibirListaEletropostos(m)}<h3>Outros eletropostos da rede (${E.length - m.length})</h3>
-<p class="mut">Somente consulta: só a organização dona do posto altera os dados e o status (RN04).</p>${E.filter(e => e.op != S.op).map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)} · ${esc(e.op)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p class="mut">Nenhum outro posto.</p>'}`;
+<p class="mut">Somente consulta: só a organização dona do posto altera os dados e o status (RN04).</p>${E.filter(e => e.op != S.op).map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)} · ${esc(e.op)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado em ${quando(e.ua)}</span></button>`).join('') || '<p class="mut">Nenhum outro posto.</p>'}`;
 }
 
 // Aba "Eletropostos" (administrador): todos os postos de todas as organizações.
@@ -2692,7 +2695,7 @@ function exibirRelatorio() {
 <h3>Resumo por eletroposto</h3>
 <div class="scroll"><table class="report"><thead><tr><th>Posto</th><th>Operador</th><th>Ocupados</th><th>Indisp.</th><th>Demanda*</th><th>Nota</th><th>Atualiz.</th></tr>
 </thead>
-<tbody>${L.map(e => `<tr><td>${esc(e.n)}</td><td>${esc(e.op)}</td><td>${[...e.ch].filter(c => c == 'o').length}</td><td>${[...e.ch].filter(c => c == 'm' || c == 'f').length}</td><td>${dem(e)}%</td><td>${avg(e)}</td><td>${e.u} min</td></tr>`).join('')}</tbody></table>
+<tbody>${L.map(e => `<tr><td>${esc(e.n)}</td><td>${esc(e.op)}</td><td>${[...e.ch].filter(c => c == 'o').length}</td><td>${[...e.ch].filter(c => c == 'm' || c == 'f').length}</td><td>${dem(e)}%</td><td>${avg(e)}</td><td>${quando(e.ua)}</td></tr>`).join('')}</tbody></table>
 </div>
 <p class="mut">*Demanda simulada.</p>`;
 }
