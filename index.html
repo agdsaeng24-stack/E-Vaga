@@ -682,13 +682,13 @@ a.lk {
 </head>
 
 <body>
-  <!-- Tela de login / cadastro. O conteúdo é desenhado por authUI() no JavaScript. -->
+  <!-- Tela de login / cadastro. O conteúdo é desenhado por exibirTelaLogin() no JavaScript. -->
   <div id="auth" hidden></div>
 
   <!-- Aplicação (aparece depois do login ou ao entrar como visitante) -->
   <div id="shell" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
 
-    <!-- Cabeçalho: logotipo e usuário logado (#who é preenchido por R()) -->
+    <!-- Cabeçalho: logotipo e usuário logado (#who é preenchido por renderizarTela()) -->
     <header class="top">
       <img class="lg" data-logo alt="E-vaga">
       <div class="sp"></div>
@@ -696,7 +696,7 @@ a.lk {
     </header>
 
     <main>
-      <!-- Painel lateral: abas e conteúdo, desenhados por side() -->
+      <!-- Painel lateral: abas e conteúdo, desenhados por renderizarPainel() -->
       <section id="side" aria-label="Painel"></section>
 
       <!-- Mapa do Google + dica e legenda -->
@@ -1029,9 +1029,13 @@ const stRow = b => ({
 });
 /**
  * Porta única de acesso ao back-end. Recebe a ação (p) e os dados (b) e devolve o estado atualizado.
- * Ações públicas: state, register, login, recover, newpw, me, logout.
- * Ações que exigem login: codes/setcode (códigos de credenciamento), users/setrole (perfis),
- * vehicle, password, profile, review, occ, station/stationUpd/stationDel, org, charger, resp, block.
+ * Cada ação tem o nome da operação da classe de entidade nos diagramas de sequência (SD).
+ * Ações públicas: consultarDados, salvarUsuario (E-USUARIO), validarCredenciais, enviarLinkRecuperacao,
+ * salvarNovaSenha, consultarPerfil, sair.
+ * Ações que exigem login: listarCodigos/salvarCodigo (E-CODIGOCREDENCIAMENTO), listarUsuarios/alterarPerfilAcesso,
+ * salvarVeiculo (E-VEICULO), atualizarSenha, atualizarPerfil (E-USUARIO), salvarAvaliacao (E-AVALIACAO),
+ * salvarOcorrencia/responderOcorrencia (E-OCORRENCIA), salvarEletroposto/atualizarEletroposto/excluirEletroposto
+ * (E-ELETROPOSTO), atualizarStatus (E-CARREGADOR), cadastrarOrganizacao/alterarBloqueio (E-ORGANIZACAO).
  */
 async function API(p, b) {
     const sess = async () => {
@@ -1063,10 +1067,10 @@ async function API(p, b) {
                 v: x.veiculo
             } };
     };
-    if (p == 'state') {
+    if (p == 'consultarDados') {
         return loadState();
     }
-    if (p == 'register') {
+    if (p == 'salvarUsuario') {
         if (b.tipo && b.tipo != 'c' && !chk(await sb.rpc('check_access_code', { r: b.tipo, c: b.codigo || '' }))) {
             throw new Error('Código de credenciamento inválido.');
         }
@@ -1088,37 +1092,37 @@ async function API(p, b) {
         }
         return prof();
     }
-    if (p == 'login') {
+    if (p == 'validarCredenciais') {
         chk(await sb.auth.signInWithPassword({ email: b.email, password: b.senha }));
         return prof();
     }
-    if (p == 'recover') {
+    if (p == 'enviarLinkRecuperacao') {
         chk(await sb.auth.resetPasswordForEmail(b.email, { redirectTo: RURL }));
         return {};
     }
-    if (p == 'newpw') {
+    if (p == 'salvarNovaSenha') {
         chk(await sb.auth.updateUser({ password: b.nova }));
         return {};
     }
-    if (p == 'me') {
+    if (p == 'consultarPerfil') {
         return prof();
     }
-    if (p == 'logout') {
+    if (p == 'sair') {
         await sb.auth.signOut();
         return {};
     }
     const u = await sess();
-    if (p == 'codes') {
+    if (p == 'listarCodigos') {
         return chk(await sb.rpc('admin_codes'));
     }
-    if (p == 'setcode') {
+    if (p == 'salvarCodigo') {
         chk(await sb.rpc('admin_set_code', { r: b.role, c: b.code }));
         return chk(await sb.rpc('admin_codes'));
     }
-    if (p == 'users') {
+    if (p == 'listarUsuarios') {
         return chk(await sb.from('profiles').select('id,nome,email,role,org,cpf').order('nome'));
     }
-    if (p == 'setrole') {
+    if (p == 'alterarPerfilAcesso') {
         chk(await sb.rpc('admin_set_role', {
             uid: b.id,
             new_role: b.role,
@@ -1126,26 +1130,26 @@ async function API(p, b) {
         }));
         return chk(await sb.from('profiles').select('id,nome,email,role,org,cpf').order('nome'));
     }
-    if (p == 'vehicle') {
+    if (p == 'salvarVeiculo') {
         chk(await sb.from('profiles').update({ veiculo: b }).eq('id', u.id));
-    } else if (p == 'password') {
+    } else if (p == 'atualizarSenha') {
         chk(await sb.auth.signInWithPassword({ email: u.email, password: b.atual }));
         chk(await sb.auth.updateUser({ password: b.nova }));
-    } else if (p == 'profile') {
+    } else if (p == 'atualizarPerfil') {
         chk(await sb.from('profiles').update({ nome: b.nome, cpf: b.cpf || null }).eq('id', u.id));
-    } else if (p == 'review') {
+    } else if (p == 'salvarAvaliacao') {
         chk(await sb.from('reviews').insert({
             station_id: b.id,
             star: b.star,
             comment: b.comment || null
         }));
-    } else if (p == 'occ') {
+    } else if (p == 'salvarOcorrencia') {
         chk(await sb.from('occurrences').insert({
             station_id: b.id,
             tp: b.tp,
             d: b.d
         }));
-    } else if (p == 'station') {
+    } else if (p == 'salvarEletroposto') {
         chk(await sb.from('stations').insert({
             ...stRow(b),
             op: b.op,
@@ -1153,18 +1157,18 @@ async function API(p, b) {
             cf: 'Média',
             updated_at: new Date().toISOString()
         }));
-    } else if (p == 'stationUpd') {
+    } else if (p == 'atualizarEletroposto') {
         await upd(sb.from('stations').update({
             ...stRow(b),
             op: b.op,
             ch: b.ch,
             updated_at: new Date().toISOString()
         }).eq('id', b.id));
-    } else if (p == 'stationDel') {
+    } else if (p == 'excluirEletroposto') {
         await upd(sb.from('stations').delete().eq('id', b.id));
-    } else if (p == 'org') {
+    } else if (p == 'cadastrarOrganizacao') {
         chk(await sb.from('orgs').insert({ name: b.name }));
-    } else if (p == 'charger') {
+    } else if (p == 'atualizarStatus') {
         const c = [...chk(await sb.from('stations').select('ch').eq('id', b.id).single()).ch];
         c[b.i] = b.s;
         const lg = await sb.from('charger_log').insert({
@@ -1181,9 +1185,9 @@ async function API(p, b) {
             cf: 'Alta',
             updated_at: new Date().toISOString()
         }).eq('id', b.id));
-    } else if (p == 'resp') {
+    } else if (p == 'responderOcorrencia') {
         await upd(sb.from('occurrences').update({ rs: b.rs, s: b.s }).eq('id', b.oid));
-    } else if (p == 'block') {
+    } else if (p == 'alterarBloqueio') {
         await upd(sb.from('orgs').update({ blocked: b.blocked }).eq('name', b.org));
     }
     return loadState();
@@ -1197,7 +1201,7 @@ async function act(fn) {
             S.guest = false;
             S.user = null;
             S.role = null;
-            R();
+            renderizarTela();
             $('#aerr').textContent = 'Entre na sua conta para continuar.';
         } else {
             toast(x.message);
@@ -1238,7 +1242,7 @@ function applyS(s) {
     ready = 1;
     if (S.role == 'o' && S.blk[S.op]) {
         setTimeout(() => {
-            out();
+            sair();
             toast('Acesso bloqueado pelo gestor público.');
         }, 0);
         return;
@@ -1271,14 +1275,14 @@ async function poll() {
     poll.b = 1;
     poll.t = Date.now();
     try {
-        const s = await API('state');
+        const s = await API('consultarDados');
         const j = JSON.stringify(s);
         if (j !== last) {
             last = j;
             applyS(s);
             if (S.user || S.guest) {
                 if (idle()) {
-                    side();
+                    renderizarPainel();
                 } else {
                     mapSync();
                 }
@@ -1327,219 +1331,19 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('focus', kick);
 addEventListener('online', kick);
 // =============================================================================
-// 7. SESSÃO E AUTENTICAÇÃO
+// 7. SESSÃO: AUXILIARES DE CPF E AVISO DE RECUPERAÇÃO DE SENHA
 // =============================================================================
 
-// Guarda o usuário logado no estado, liga o tempo real e abre a aba inicial do perfil.
-function setUser(j) {
-    ready = 0;
-    last = '';
-    S.user = j;
-    S.role = j.role;
-    S.op = j.org || '';
-    if (j.v) {
-        S.v = j.v;
-    }
-    S.guest = false;
-    live();
-    kick();
-    S.tab = S.role == 'o' ? 'carg' : S.role == 'g' || S.role == 'a' ? 'painel' : 'busca';
-    S.sel = null;
-}
 // Formata o CPF enquanto digita (000.000.000-00).
 const cpfFmt = v => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 // Deixa só os dígitos do CPF.
 const cpfDigits = v => String(v || '').replace(/\D/g, '');
-// No cadastro: mostra/oculta os campos conforme o tipo de conta (conector para cidadão, organização para operador, código para operador/gestor).
-function tipoSel() {
-    const t = $('#atp').value;
-    const n = $('#aorg');
-    $('#bc').hidden = t != 'c';
-    $('#bo').hidden = t != 'o';
-    $('#bk').hidden = t == 'c';
-}
-// Desenha a tela de entrada (login, cadastro, recuperar senha, nova senha ou confirmação de e-mail) conforme S.am.
-function authUI() {
-    const m = S.am;
-    const r = m == 'reg';
-    const L = m == 'login';
-    const form = m == 'ver' ? (VOK ? `<h2>E-mail confirmado</h2>
-<p class="mut">Sua conta foi verificada com sucesso. ${S.user ? 'Você já pode usar o EVaga.' : 'Entre com seu e-mail e senha para continuar.'}</p>
-<p class="err" id="aerr" role="alert"></p>
-<button class="b w">${S.user ? 'Continuar' : 'Ir para o login'}</button>` : `<h2>Link inválido ou expirado</h2>
-<p class="mut">Não foi possível confirmar o e-mail. Se você já confirmou, basta entrar. Se não, crie a conta novamente ou use "Esqueci minha senha".</p>
-<p class="err" id="aerr" role="alert"></p>
-<button class="b w">Ir para o login</button>`)
-        : m == 'rec' ? `<h2>Esqueci minha senha</h2>
-<p class="mut">Informe o e-mail da conta. Enviaremos um link para criar uma nova senha.</p>
-<label for="ae">E-mail</label>
-<input id="ae" type="email" autocomplete="email"><p class="err" id="aerr" role="alert"></p>
-<button class="b w">Enviar link de recuperação</button><button type="button" class="b o w" onclick="S.am='login';authUI()">Voltar ao login</button>` : m == 'newpw' ? `<h2>Criar nova senha</h2>
-<p class="mut">Você abriu o link de recuperação. Escolha a nova senha.</p>
-<label for="ap">Nova senha</label>
-<input id="ap" type="password" autocomplete="new-password"><label for="ap2">Confirmar nova senha</label>
-<input id="ap2" type="password" autocomplete="new-password"><p class="err" id="aerr" role="alert"></p>
-<button class="b w">Salvar nova senha</button>` : `${r ? `<label for="atp">Tipo de conta</label>
-<select id="atp"
-    onchange="tipoSel()"><option value="c">Cidadão</option><option value="o">Operador de eletropostos</option><option value="g">Gestor público</option></select><label for="an">Nome</label>
-<input id="an" autocomplete="name">` : ''}<label for="ae">E-mail</label>
-<input id="ae" type="email" autocomplete="email"><label for="ap">Senha</label>
-<input id="ap" type="password" autocomplete="${r ? 'new-password' : 'current-password'}">
-${r ? `<label for="acpf">CPF</label>
-<input id="acpf"
-    inputmode="numeric"
-    maxlength="14"
-    placeholder="000.000.000-00"
-    oninput="this.value=cpfFmt(this.value)"><label for="ap2">Confirmar senha</label>
-<input id="ap2" type="password" autocomplete="new-password"><div id="bc"><label for="av">Conector do seu carro</label>
-<select id="av">${CONN.map(c => `<option>${c}</option>`).join('')}</select></div>
-<div id="bo" hidden><label for="aorg">Organização</label>
-<select id="aorg" onchange="tipoSel()">${orgs().map(o => `<option>${esc(o)}</option>`).join('')}</select><p class="mut">Só o administrador cadastra novas organizações.</p>
-</div>
-<div id="bk" hidden><label for="acod">Código de credenciamento</label>
-<input id="acod"
-    type="password"
-    autocomplete="off"><p class="mut">Fornecido pela instituição. Sem um código válido, o cadastro não é feito como operador ou gestor.</p>
-</div>
-<label class="ck"><input type="checkbox" id="at">Aceito os termos de uso e a política de privacidade</label>` : ''}
-<p class="err" id="aerr" role="alert"></p>
-<button class="b w">${r ? 'Criar conta' : 'Entrar'}</button>${L ? `<button type="button" class="b o w" onclick="S.am='rec';authUI()">Esqueci minha senha</button>
-` : ''}`;
-    $('#auth').innerHTML = `<div class="aL"><div class="lgbox"><img src="${LOGO_SRC}" alt="E-vaga"></div>
-<h1>Onde carregar o seu elétrico em Manaus</h1><p>Veja no mapa quais carregadores estão livres e servem para o seu carro, trace a rota e avise quando uma informação estiver errada.</p>
-<div><button class="b o" style="background:#fff" onclick="S.guest=true;R()">Ver o mapa sem conta</button></div>
-</div>
-<div class="aR">${m == 'rec' || m == 'newpw' || m == 'ver' ? '' : `<div class="tabs"><button aria-selected="${L}" onclick="S.am='login';authUI()">Entrar</button><button aria-selected="${r}" onclick="S.am='reg';authUI()">Criar conta</button></div>`}<form onsubmit="return sub(event)" novalidate>${form}</form></div>`;
-}
-// Trata o envio do formulário de login/cadastro: valida os campos e chama a API.
-function sub(ev) {
-    ev.preventDefault();
-    const m = S.am;
-    const r = m == 'reg';
-    const v = i => $('#' + i) ? $('#' + i).value.trim() : '';
-    const e = v('ae');
-    const er = t => ($('#aerr').textContent = t, false);
-    const ok = t => ($('#aerr').innerHTML = `<span class="ok">${t}</span>`, false);
-    if (m == 'ver') {
-        verGo();
-        return false;
-    }
-    if (m == 'rec') {
-        if (!/^\S+@\S+\.\S+$/.test(e)) {
-            return er('Digite um e-mail válido.');
-        }
-        API('recover', { email: e }).then(() => ok('Se o e-mail estiver cadastrado, você receberá o link em instantes. Confira também o spam.')).catch(x => er(x.message));
-        return false;
-    }
-    if (m == 'newpw') {
-        const n = $('#ap').value;
-        if (n.length < 6) {
-            return er('A senha precisa ter 6 caracteres ou mais.');
-        }
-        if (n !== $('#ap2').value) {
-            return er('As senhas não são iguais.');
-        }
-        API('newpw', { nova: n }).then(async () => {
-            S.rec = false;
-            history.replaceState(null, '', location.pathname);
-            try {
-                setUser((await API('me')).user);
-            } catch (_) {
-                S.am = 'login';
-            }
-            R();
-            toast('Senha alterada com sucesso.');
-        }).catch(x => er(x.message));
-        return false;
-    }
-    if (r && !v('an')) {
-        return er('Informe seu nome.');
-    }
-    if (r && cpfDigits(v('acpf')).length !== 11) {
-        return er('Informe um CPF com 11 dígitos.');
-    }
-    if (!/^\S+@\S+\.\S+$/.test(e)) {
-        return er('Digite um e-mail válido.');
-    }
-    if ($('#ap').value.length < 6) {
-        return er('A senha precisa ter 6 caracteres ou mais.');
-    }
-    if (r && $('#ap').value != $('#ap2').value) {
-        return er('As senhas não são iguais.');
-    }
-    if (r && !$('#at').checked) {
-        return er('Aceite os termos para continuar.');
-    }
-    const tp = r ? v('atp') : 'c';
-    let og = '';
-    if (r && tp != 'c') {
-        if (!v('acod')) {
-            return er('Informe o código de credenciamento.');
-        }
-        if (tp == 'o') {
-            og = v('aorg');
-            if (og.length < 2) {
-                return er('Escolha a organização do operador. Se ela não estiver na lista, peça ao administrador para cadastrá-la.');
-            }
-        }
-    }
-    API(r ? 'register' : 'login', {
-        nome: v('an'),
-        cpf: cpfDigits(v('acpf')),
-        email: e,
-        senha: $('#ap').value,
-        conector: v('av'),
-        tipo: tp,
-        org: og,
-        codigo: v('acod')
-    }).then(j => {
-        setUser(j.user);
-        R();
-        toast('Bem-vindo, ' + j.user.nome + '.');
-    }).catch(x => er(x.message));
-    return false;
-}
-// Sai da tela de confirmação de e-mail e segue para o login ou para o app.
-function verGo() {
-    S.rec = false;
-    try {
-        history.replaceState(null, '', location.pathname);
-    } catch (_) {
-        // falha ignorada de propósito: não é crítica
-    }
-    if (!S.user) {
-        S.am = 'login';
-    }
-    R();
-    if (S.user) {
-        toast('E-mail confirmado. Bem-vindo, ' + S.user.nome + '.');
-    }
-}
-// Sai da conta e volta para a tela de login.
-async function out() {
-    try {
-        await API('logout', {});
-    } catch (_) {
-        // falha ignorada de propósito: não é crítica
-    }
-    ready = 0;
-    last = '';
-    S.occ = [];
-    live();
-    kick();
-    S.user = null;
-    S.role = null;
-    S.guest = false;
-    S.am = 'login';
-    clearRoute();
-    R();
-}
 // Quando o usuário abre o link de recuperação de senha, mostra a tela "Criar nova senha".
 sb.auth.onAuthStateChange(ev => {
     if (ev == 'PASSWORD_RECOVERY') {
         S.rec = true;
         S.am = 'newpw';
-        R();
+        renderizarTela();
     }
 });
 // =============================================================================
@@ -1549,7 +1353,7 @@ sb.auth.onAuthStateChange(ev => {
 // Chamada pelo Google quando a biblioteca do mapa termina de carregar.
 window.gmReady = () => {
     if (S.user || S.guest) {
-        R();
+        renderizarTela();
     }
 };
 // Chamada pelo Google quando a chave do mapa é recusada: mostra aviso no lugar do mapa.
@@ -1608,8 +1412,8 @@ function initMap() {
         if (S.tab == 'cad' && $('#sla')) {
             const la = ev.latLng.lat();
             const lo = ev.latLng.lng();
-            setPick(la, lo);
-            fillFromPoint(la, lo);
+            marcarLocalNoMapa(la, lo);
+            preencherEnderecoPeloLocal(la, lo);
         }
     });
     geocodePend();
@@ -1623,12 +1427,12 @@ function livePos(ll, end) {
     const n = Date.now();
     if (S.mode == 'rota' && S.sel && S.tab == 'busca' && (end || n - t2 > 1500)) {
         t2 = n;
-        calcRoute();
+        calcularRota();
     }
     if (idle() && (end || n - t1 > 600)) {
         t1 = n;
         if (S.tab == 'busca' && !S.sel) {
-            side();
+            renderizarPainel();
         }
     }
 }
@@ -1670,11 +1474,11 @@ async function geocodePend() {
     geocodePend.run = 0;
     mapSync();
     if ((S.user || S.guest) && idle()) {
-        side();
+        renderizarPainel();
     }
 }
 // Postos que aparecem no mapa conforme o perfil: operador vê todos, gestor/admin vê os filtrados, cidadão vê os da busca.
-const mapList = () => S.role == 'o' ? E : S.role == 'g' || S.role == 'a' ? G() : fl();
+const mapList = () => S.role == 'o' ? E : S.role == 'g' || S.role == 'a' ? consultarDadosRede() : filtrarEletropostos();
 // Monta o ícone SVG do pino com a cor do status (maior quando selecionado).
 const pinIcon = (e, on) => {
     const c = col(e);
@@ -1724,7 +1528,7 @@ function mapSync() {
         let m = MK[e.id];
         if (!m) {
             m = MK[e.id] = new google.maps.Marker({ map, optimized: false });
-            m.addListener('click', () => pick(e.id));
+            m.addListener('click', () => selecionarEletroposto(e.id));
         }
         if (m._k !== k) {
             m._k = k;
@@ -1770,7 +1574,7 @@ function geo() {
             map.setCenter(S.pos);
             map.setZoom(14);
         }
-        side();
+        renderizarPainel();
     }, () => toast('Não foi possível obter a localização. Usando o Centro de Manaus.'));
 }
 // =============================================================================
@@ -1778,27 +1582,27 @@ function geo() {
 // =============================================================================
 
 // Renderização principal: mostra a tela de login ou o app (cabeçalho, painel lateral e mapa) conforme a sessão.
-function R() {
+function renderizarTela() {
     const a = S.rec || (!S.user && !S.guest);
     $('#auth').hidden = !a;
     $('#shell').hidden = a;
     if (a) {
-        authUI();
+        exibirTelaLogin();
         return;
     }
     if (!map) {
         initMap();
     }
     $('#who').innerHTML = S.user ? `<div><b>${esc(S.user.nome)}</b><span>${LB[S.role]}${S.op && S.role == 'o' ? ' · ' + esc(S.op) : ''}</span></div>
-<button class="b o s" onclick="out()">Sair</button>` : `<button class="b s" onclick="S.guest=false;R()">Entrar</button>`;
-    side();
+<button class="b o s" onclick="sair()">Sair</button>` : `<button class="b s" onclick="S.guest=false;renderizarTela()">Entrar</button>`;
+    renderizarPainel();
     if (map) {
         setTimeout(() => google.maps.event.trigger(map, 'resize'), 60);
     }
     geocodePend();
 }
 // Troca de aba no painel lateral e limpa seleções anteriores.
-function tab(k) {
+function abrirAba(k) {
     if (k == 'ocor') {
         S.nw = 0;
     }
@@ -1809,12 +1613,12 @@ function tab(k) {
     S.edit = null;
     clearRoute();
     if (k == 'usr') {
-        loadUsers();
+        listarUsuarios();
     }
-    side();
+    renderizarPainel();
 }
 // Abas disponíveis para cada perfil (visitante, cidadão, operador, gestor, administrador).
-const tabsFor = () => {
+const abasDoPerfil = () => {
     const r = S.role;
     // Visitante (sem login)
     if (!S.user) {
@@ -1822,7 +1626,7 @@ const tabsFor = () => {
     }
     // Operador
     if (r == 'o') {
-        return [['carg', 'Meus postos'], ['cad', 'Cadastrar'], ['ocor', 'Ocorrências' + (S.nw ? ' ●' : '')], ['conta', 'Conta']];
+        return [['carg', 'Meus eletropostos'], ['cad', 'Cadastrar'], ['ocor', 'Ocorrências' + (S.nw ? ' ●' : '')], ['conta', 'Conta']];
     }
     // Gestor público
     if (r == 'g') {
@@ -1837,83 +1641,331 @@ const tabsFor = () => {
 };
 
 // Desenha o painel lateral: barra de abas + conteúdo da aba atual, mantendo a rolagem. Também atualiza o mapa.
-function side() {
+function renderizarPainel() {
     const el = $('#side');
     const sc = el.scrollTop;
-    const T = tabsFor();
+    const T = abasDoPerfil();
     if (!T.some(t => t[0] == S.tab) && !(S.tab == 'cad' && S.role == 'a')) {
         S.tab = T[0][0];
     }
     const V = {
-        busca: () => S.sel ? detail() : busca(),
-        veic,
-        ativ,
-        conta,
-        carg,
-        cad: cadPosto,
-        ocor,
-        painel,
-        rel: relatorio,
-        ops,
-        adm,
-        usr
+        busca: () => S.sel ? exibirDetalhes() : exibirResultados(),
+        veic: exibirFormularioVeiculo,
+        ativ: exibirNotificacoes,
+        conta: exibirConta,
+        carg: exibirMeusEletropostos,
+        cad: exibirFormularioEletroposto,
+        ocor: exibirOcorrencias,
+        painel: exibirIndicadores,
+        rel: exibirRelatorio,
+        ops: exibirOperadoras,
+        adm: exibirTodosEletropostos,
+        usr: exibirUsuarios
     };
-    el.innerHTML = `<div class="tabs" role="tablist">${T.map(([k, n]) => `<button role="tab" aria-selected="${S.tab == k}" onclick="tab('${k}')">${n}</button>`).join('')}</div>
+    el.innerHTML = `<div class="tabs" role="tablist">${T.map(([k, n]) => `<button role="tab" aria-selected="${S.tab == k}" onclick="abrirAba('${k}')">${n}</button>`).join('')}</div>
 <div class="pad">${V[S.tab]()}</div>`;
     el.scrollTop = sc;
     mapSync();
 }
 // =============================================================================
-// 10. PERFIL CIDADÃO / MOTORISTA
+// 10. CASOS DE USO (UC01 a UC25), na ordem do diagrama de casos de uso.
+// Cada seção tem as funções da classe de fronteira (F-, telas: exibir...) e da classe de controle
+// (C-, regras e chamadas ao banco), com os nomes das operações dos diagramas de sequência (SD).
+// As operações das classes de entidade (E-) são as ações da função API, na seção 5.
 // =============================================================================
 
-// Lista de postos filtrada e ordenada conforme os filtros da busca (S.f).
-function fl() {
-    const f = S.f;
-    const q = f.q.toLowerCase();
-    return E
-        .filter(e => (!q || (e.n + ' ' + e.b + ' ' + e.addr).toLowerCase().includes(q)) // texto
-        && (!f.conn || e.c.includes(f.conn))   // conector
-        && e.kw >= f.kw                        // potência mínima
-        && (!f.pmax || e.p <= f.pmax)          // preço máximo
-        && (!f.dmax || dist(e) <= f.dmax)      // distância máxima
-        && (!f.disp || av(e))                  // só com carregador livre
-        && (!f.open || opn(e)))                // só abertos agora
-        .sort((a, b) => f.sort == 'preco' ? a.p - b.p
-            : f.sort == 'kw' ? b.kw - a.kw
-            : dist(a) - dist(b));
+// -----------------------------------------------------------------------------
+// UC01 – LOGIN
+// Fronteira: F-LOGIN | Controle: C-LOGIN | Entidade: E-USUARIO, E-ORGANIZACAO
+// -----------------------------------------------------------------------------
+// Desenha a tela de entrada (login, cadastro, recuperar senha, nova senha ou confirmação de e-mail) conforme S.am.
+function exibirTelaLogin() {
+    const m = S.am;
+    const r = m == 'reg';
+    const L = m == 'login';
+    const form = m == 'ver' ? (VOK ? `<h2>E-mail confirmado</h2>
+<p class="mut">Sua conta foi verificada com sucesso. ${S.user ? 'Você já pode usar o EVaga.' : 'Entre com seu e-mail e senha para continuar.'}</p>
+<p class="err" id="aerr" role="alert"></p>
+<button class="b w">${S.user ? 'Continuar' : 'Ir para o login'}</button>` : `<h2>Link inválido ou expirado</h2>
+<p class="mut">Não foi possível confirmar o e-mail. Se você já confirmou, basta entrar. Se não, crie a conta novamente ou use "Esqueci minha senha".</p>
+<p class="err" id="aerr" role="alert"></p>
+<button class="b w">Ir para o login</button>`)
+        : m == 'rec' ? `<h2>Esqueci minha senha</h2>
+<p class="mut">Informe o e-mail da conta. Enviaremos um link para criar uma nova senha.</p>
+<label for="ae">E-mail</label>
+<input id="ae" type="email" autocomplete="email"><p class="err" id="aerr" role="alert"></p>
+<button class="b w">Enviar link de recuperação</button><button type="button" class="b o w" onclick="S.am='login';exibirTelaLogin()">Voltar ao login</button>` : m == 'newpw' ? `<h2>Criar nova senha</h2>
+<p class="mut">Você abriu o link de recuperação. Escolha a nova senha.</p>
+<label for="ap">Nova senha</label>
+<input id="ap" type="password" autocomplete="new-password"><label for="ap2">Confirmar nova senha</label>
+<input id="ap2" type="password" autocomplete="new-password"><p class="err" id="aerr" role="alert"></p>
+<button class="b w">Salvar nova senha</button>` : `${r ? `<label for="atp">Tipo de conta</label>
+<select id="atp"
+    onchange="exibirCamposDoTipo()"><option value="c">Cidadão</option><option value="o">Operador de eletropostos</option><option value="g">Gestor público</option></select><label for="an">Nome</label>
+<input id="an" autocomplete="name">` : ''}<label for="ae">E-mail</label>
+<input id="ae" type="email" autocomplete="email"><label for="ap">Senha</label>
+<input id="ap" type="password" autocomplete="${r ? 'new-password' : 'current-password'}">
+${r ? `<label for="acpf">CPF</label>
+<input id="acpf"
+    inputmode="numeric"
+    maxlength="14"
+    placeholder="000.000.000-00"
+    oninput="this.value=cpfFmt(this.value)"><label for="ap2">Confirmar senha</label>
+<input id="ap2" type="password" autocomplete="new-password"><div id="bc"><label for="av">Conector do seu carro</label>
+<select id="av">${CONN.map(c => `<option>${c}</option>`).join('')}</select></div>
+<div id="bo" hidden><label for="aorg">Organização</label>
+<select id="aorg" onchange="exibirCamposDoTipo()">${orgs().map(o => `<option>${esc(o)}</option>`).join('')}</select><p class="mut">Só o administrador cadastra novas organizações.</p>
+</div>
+<div id="bk" hidden><label for="acod">Código de credenciamento</label>
+<input id="acod"
+    type="password"
+    autocomplete="off"><p class="mut">Fornecido pela instituição. Sem um código válido, o cadastro não é feito como operador ou gestor.</p>
+</div>
+<label class="ck"><input type="checkbox" id="at">Aceito os termos de uso e a política de privacidade</label>` : ''}
+<p class="err" id="aerr" role="alert"></p>
+<button class="b w">${r ? 'Criar conta' : 'Entrar'}</button>${L ? `<button type="button" class="b o w" onclick="S.am='rec';exibirTelaLogin()">Esqueci minha senha</button>
+` : ''}`;
+    $('#auth').innerHTML = `<div class="aL"><div class="lgbox"><img src="${LOGO_SRC}" alt="E-vaga"></div>
+<h1>Onde carregar o seu elétrico em Manaus</h1><p>Veja no mapa quais carregadores estão livres e servem para o seu carro, trace a rota e avise quando uma informação estiver errada.</p>
+<div><button class="b o" style="background:#fff" onclick="S.guest=true;renderizarTela()">Ver o mapa sem conta</button></div>
+</div>
+<div class="aR">${m == 'rec' || m == 'newpw' || m == 'ver' ? '' : `<div class="tabs"><button aria-selected="${L}" onclick="S.am='login';exibirTelaLogin()">Entrar</button><button aria-selected="${r}" onclick="S.am='reg';exibirTelaLogin()">Criar conta</button></div>`}<form onsubmit="return enviarFormularioAcesso(event)" novalidate>${form}</form></div>`;
 }
+
+// Envio do formulário da tela de acesso: chama a operação do caso de uso conforme o modo da tela.
+// UC01 -> validarCredenciais | UC02 -> cadastrarUsuario | UC15 -> enviarLinkRecuperacao / salvarNovaSenha
+function enviarFormularioAcesso(ev) {
+    ev.preventDefault();
+    const m = S.am;
+    if (m == 'ver') {
+        concluirConfirmacaoEmail();
+    } else if (m == 'rec') {
+        enviarLinkRecuperacao();
+    } else if (m == 'newpw') {
+        salvarNovaSenha();
+    } else if (m == 'reg') {
+        cadastrarUsuario();
+    } else {
+        validarCredenciais();
+    }
+    return false;
+}
+
+// Auxiliares da tela de acesso: valor de um campo, mensagem de erro e mensagem de sucesso.
+const campoAcesso = i => $('#' + i) ? $('#' + i).value.trim() : '';
+
+const erroAcesso = t => ($('#aerr').textContent = t, false);
+
+const okAcesso = t => ($('#aerr').innerHTML = `<span class="ok">${t}</span>`, false);
+
+// Depois do login ou do cadastro: libera o acesso e dá as boas-vindas (C-LOGIN.LIBERARACESSO).
+function entrarComUsuario(pedido) {
+    pedido.then(j => {
+        liberarAcesso(j.user);
+        renderizarTela();
+        toast('Bem-vindo, ' + j.user.nome + '.');
+    }).catch(x => erroAcesso(x.message));
+}
+
+// C-LOGIN.VALIDARCREDENCIAIS: confere e-mail e senha e entra no sistema.
+function validarCredenciais() {
+    const e = campoAcesso('ae');
+    if (!/^\S+@\S+\.\S+$/.test(e)) {
+        return erroAcesso('Digite um e-mail válido.');
+    }
+    if ($('#ap').value.length < 6) {
+        return erroAcesso('A senha precisa ter 6 caracteres ou mais.');
+    }
+    entrarComUsuario(API('validarCredenciais', {
+        nome: campoAcesso('an'),
+        cpf: cpfDigits(campoAcesso('acpf')),
+        email: e,
+        senha: $('#ap').value,
+        conector: campoAcesso('av'),
+        tipo: 'c',
+        org: '',
+        codigo: campoAcesso('acod')
+    }));
+}
+
+// Guarda o usuário logado no estado, liga o tempo real e abre a aba inicial do perfil.
+function liberarAcesso(j) {
+    ready = 0;
+    last = '';
+    S.user = j;
+    S.role = j.role;
+    S.op = j.org || '';
+    if (j.v) {
+        S.v = j.v;
+    }
+    S.guest = false;
+    live();
+    kick();
+    S.tab = S.role == 'o' ? 'carg' : S.role == 'g' || S.role == 'a' ? 'painel' : 'busca';
+    S.sel = null;
+}
+
+// Sai da conta e volta para a tela de login.
+async function sair() {
+    try {
+        await API('sair', {});
+    } catch (_) {
+        // falha ignorada de propósito: não é crítica
+    }
+    ready = 0;
+    last = '';
+    S.occ = [];
+    live();
+    kick();
+    S.user = null;
+    S.role = null;
+    S.guest = false;
+    S.am = 'login';
+    clearRoute();
+    renderizarTela();
+}
+
+// -----------------------------------------------------------------------------
+// UC02 – CADASTRAR USUARIO
+// Fronteira: F-CADASTRARUSUARIO | Controle: C-CADASTRARUSUARIO | Entidade: E-ORGANIZACAO, E-CODIGOCREDENCIAMENTO, E-USUARIO
+// -----------------------------------------------------------------------------
+// No cadastro: mostra/oculta os campos conforme o tipo de conta (conector para cidadão, organização para operador, código para operador/gestor).
+function exibirCamposDoTipo() {
+    const t = $('#atp').value;
+    const n = $('#aorg');
+    $('#bc').hidden = t != 'c';
+    $('#bo').hidden = t != 'o';
+    $('#bk').hidden = t == 'c';
+}
+
+// C-CADASTRARUSUARIO.VALIDARDADOS e CADASTRARUSUARIO: confere os dados e cria a conta.
+function cadastrarUsuario() {
+    const e = campoAcesso('ae');
+    if (!campoAcesso('an')) {
+        return erroAcesso('Informe seu nome.');
+    }
+    if (cpfDigits(campoAcesso('acpf')).length !== 11) {
+        return erroAcesso('Informe um CPF com 11 dígitos.');
+    }
+    if (!/^\S+@\S+\.\S+$/.test(e)) {
+        return erroAcesso('Digite um e-mail válido.');
+    }
+    if ($('#ap').value.length < 6) {
+        return erroAcesso('A senha precisa ter 6 caracteres ou mais.');
+    }
+    if ($('#ap').value != $('#ap2').value) {
+        return erroAcesso('As senhas não são iguais.');
+    }
+    if (!$('#at').checked) {
+        return erroAcesso('Aceite os termos para continuar.');
+    }
+    const tp = campoAcesso('atp');
+    let og = '';
+    if (tp != 'c') {
+        if (!campoAcesso('acod')) {
+            return erroAcesso('Informe o código de credenciamento.');
+        }
+        if (tp == 'o') {
+            og = campoAcesso('aorg');
+            if (og.length < 2) {
+                return erroAcesso('Escolha a organização do operador. Se ela não estiver na lista, peça ao administrador para cadastrá-la.');
+            }
+        }
+    }
+    entrarComUsuario(API('salvarUsuario', {
+        nome: campoAcesso('an'),
+        cpf: cpfDigits(campoAcesso('acpf')),
+        email: e,
+        senha: $('#ap').value,
+        conector: campoAcesso('av'),
+        tipo: tp,
+        org: og,
+        codigo: campoAcesso('acod')
+    }));
+}
+
+// Sai da tela de confirmação de e-mail e segue para o login ou para o app.
+function concluirConfirmacaoEmail() {
+    S.rec = false;
+    try {
+        history.replaceState(null, '', location.pathname);
+    } catch (_) {
+        // falha ignorada de propósito: não é crítica
+    }
+    if (!S.user) {
+        S.am = 'login';
+    }
+    renderizarTela();
+    if (S.user) {
+        toast('E-mail confirmado. Bem-vindo, ' + S.user.nome + '.');
+    }
+}
+
+// -----------------------------------------------------------------------------
+// UC03 – TROCAR SENHA
+// Fronteira: F-TROCARSENHA | Controle: C-TROCARSENHA
+// -----------------------------------------------------------------------------
+// Troca a senha confirmando a senha atual.
+function atualizarSenha() {
+    const a = $('#pa').value;
+    const n = $('#pnw').value;
+    const e = $('#ferr2');
+    if (!a) {
+        return e.textContent = 'Digite a senha atual.';
+    }
+    if (n.length < 6) {
+        return e.textContent = 'A nova senha precisa ter 6 caracteres ou mais.';
+    }
+    if (n !== $('#pnw2').value) {
+        return e.textContent = 'As novas senhas não são iguais.';
+    }
+    if (n === a) {
+        return e.textContent = 'A nova senha precisa ser diferente da atual.';
+    }
+    act(async () => {
+        await API('atualizarSenha', { atual: a, nova: n });
+        ['pa', 'pnw', 'pnw2'].forEach(i => $('#' + i).value = '');
+        e.textContent = '';
+        toast('Senha atualizada com sucesso.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC04 – BUSCAR ELETROPOSTOS
+// Fronteira: F-BUSCARELETROPOSTOS | Controle: C-BUSCARELETROPOSTOS | Entidade: E-ELETROPOSTO, E-CARREGADOR, E-AVALIACAO
+// -----------------------------------------------------------------------------
 // Aba "Buscar" (cidadão): formulário de filtros e lista de resultados.
-function busca() {
+function exibirResultados() {
     const f = S.f;
-    const l = fl();
-    return `<form onsubmit="return ap(event)"><label for="fq">Buscar por nome, bairro ou endereço</label>
+    const l = filtrarEletropostos();
+    return `<form onsubmit="return consultarEletropostos(event)"><label for="fq">Buscar por nome, bairro ou endereço</label>
 <input id="fq" value="${esc(f.q)}" placeholder="Ex.: Ponta Negra, Studio 5, Djalma Batista">
 <div class="g3"><div><label for="fc">Conector</label>
-<select id="fc" onchange="ap()">${opt([['', 'Todos'], ...CONN.map(c => [c, c])], f.conn)}</select></div>
+<select id="fc" onchange="consultarEletropostos()">${opt([['', 'Todos'], ...CONN.map(c => [c, c])], f.conn)}</select></div>
 <div><label for="fk">Potência</label>
-<select id="fk" onchange="ap()">${opt([[0, 'Qualquer'], [20, '20 kW+'], [40, '40 kW+'], [60, '60 kW+']], f.kw)}</select></div>
+<select id="fk" onchange="consultarEletropostos()">${opt([[0, 'Qualquer'], [20, '20 kW+'], [40, '40 kW+'], [60, '60 kW+']], f.kw)}</select></div>
 <div><label for="fp">Preço</label>
-<select id="fp" onchange="ap()">${opt([[0, 'Qualquer'], [2, 'até R$ 2,00'], [2.5, 'até R$ 2,50'], [3, 'até R$ 3,00']], f.pmax)}</select></div>
+<select id="fp" onchange="consultarEletropostos()">${opt([[0, 'Qualquer'], [2, 'até R$ 2,00'], [2.5, 'até R$ 2,50'], [3, 'até R$ 3,00']], f.pmax)}</select></div>
 </div>
 <div class="g2"><div><label for="fm">Distância</label>
-<select id="fm" onchange="ap()">${opt([[0, 'Qualquer'], [2, 'até 2 km'], [5, 'até 5 km'], [10, 'até 10 km']], f.dmax)}</select></div>
+<select id="fm" onchange="consultarEletropostos()">${opt([[0, 'Qualquer'], [2, 'até 2 km'], [5, 'até 5 km'], [10, 'até 10 km']], f.dmax)}</select></div>
 <div><label for="fs">Ordenar por</label>
-<select id="fs" onchange="ap()">${opt([['dist', 'Mais perto'], ['preco', 'Menor preço'], ['kw', 'Maior potência']], f.sort)}</select></div>
+<select id="fs" onchange="consultarEletropostos()">${opt([['dist', 'Mais perto'], ['preco', 'Menor preço'], ['kw', 'Maior potência']], f.sort)}</select></div>
 </div>
-<div class="row"><label class="ck"><input type="checkbox" id="fd" ${f.disp ? 'checked' : ''} onchange="ap()">Só com carregador livre</label>
-<label class="ck"><input type="checkbox" id="fo" ${f.open ? 'checked' : ''} onchange="ap()">Abertos agora</label>
+<div class="row"><label class="ck"><input type="checkbox" id="fd" ${f.disp ? 'checked' : ''} onchange="consultarEletropostos()">Só com carregador livre</label>
+<label class="ck"><input type="checkbox" id="fo" ${f.open ? 'checked' : ''} onchange="consultarEletropostos()">Abertos agora</label>
 </div>
 <div class="row"><button class="b">Buscar</button><button type="button"
     class="b o"
-    onclick="S.f={q:'',conn:'',kw:0,pmax:0,dmax:0,sort:'dist',disp:false,open:false};side()">Limpar</button><button type="button"
+    onclick="S.f={q:'',conn:'',kw:0,pmax:0,dmax:0,sort:'dist',disp:false,open:false};renderizarPainel()">Limpar</button><button type="button"
     class="b o"
     onclick="geo()">Usar minha localização</button></div>
 </form>
-<h3>${l.length} de ${E.length} eletropostos</h3>${l.map(e => `<button class="it" style="--c:${col(e)}" onclick="pick(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km, cerca de ' + mins(e) + ' min'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p>Nenhum eletroposto atende a esses filtros. Tente remover algum.</p>'}`;
+<h3>${l.length} de ${E.length} eletropostos</h3>${l.map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km, cerca de ' + mins(e) + ' min'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p>Nenhum eletroposto atende a esses filtros. Tente remover algum.</p>'}`;
 }
+
 // Aplica os filtros digitados na busca e registra no histórico.
-function ap(ev) {
+function consultarEletropostos(ev) {
     if (ev) {
         ev.preventDefault();
     }
@@ -1928,11 +1980,33 @@ function ap(ev) {
         open: $('#fo').checked
     };
     S.hist.unshift({ k: 'Busca', t: S.f.q || 'Filtros aplicados' });
-    side();
+    renderizarPainel();
     return false;
 }
+
+// Lista de postos filtrada e ordenada conforme os filtros da busca (S.f).
+function filtrarEletropostos() {
+    const f = S.f;
+    const q = f.q.toLowerCase();
+    return E
+        .filter(e => (!q || (e.n + ' ' + e.b + ' ' + e.addr).toLowerCase().includes(q)) // texto
+        && (!f.conn || e.c.includes(f.conn))   // conector
+        && e.kw >= f.kw                        // potência mínima
+        && (!f.pmax || e.p <= f.pmax)          // preço máximo
+        && (!f.dmax || dist(e) <= f.dmax)      // distância máxima
+        && (!f.disp || av(e))                  // só com carregador livre
+        && (!f.open || opn(e)))                // só abertos agora
+        .sort((a, b) => f.sort == 'preco' ? a.p - b.p
+            : f.sort == 'kw' ? b.kw - a.kw
+            : dist(a) - dist(b));
+}
+
+// -----------------------------------------------------------------------------
+// UC05 – CONSULTAR INFORMAÇÕES DO ELETROPOSTO
+// Fronteira: F-CONSULTARINFOELETROPOSTO | Controle: C-CONSULTARINFOELETROPOSTO | Entidade: E-ELETROPOSTO, E-CARREGADOR, E-AVALIACAO, E-VEICULO
+// -----------------------------------------------------------------------------
 // Clique em um posto (lista ou mapa): o operador (posto da sua organização) e o administrador (na aba Cadastrar) abrem a edição; gestor/admin nas outras abas veem um resumo; cidadão abre os detalhes.
-function pick(id) {
+function selecionarEletroposto(id) {
     const e = gE(id);
     if (!e) {
         return;
@@ -1946,11 +2020,11 @@ function pick(id) {
             }
             return;
         }
-        editarPosto(id);
+        carregarDadosEletroposto(id);
         return;
     }
     if (S.role == 'a' && S.tab == 'cad') {
-        editarPosto(id);
+        carregarDadosEletroposto(id);
         return;
     }
     if (S.role == 'g' || S.role == 'a') {
@@ -1965,38 +2039,56 @@ function pick(id) {
     if (!S.hist.some(h => h.k == 'Consulta' && h.t == e.n)) {
         S.hist.unshift({ k: 'Consulta', t: e.n });
     }
-    side();
+    renderizarPainel();
     if (map && e.lat != null) {
         map.panTo({ lat: e.lat, lng: e.lng });
         map.setZoom(15);
     }
 }
-// Volta dos detalhes para a lista de resultados.
-function back() {
-    S.sel = null;
-    clearRoute();
-    side();
-}
+
 // Tela de detalhes do posto: escolhe entre informações, rota, avaliação ou relato de problema (S.mode).
-function detail() {
+function exibirDetalhes() {
     const e = gE(S.sel);
     const m = S.mode;
-    return `<button class="b o s" onclick="${m == 'info' ? 'back()' : "S.mode='info';side()"}">← ${m == 'info' ? 'Voltar à lista' : 'Voltar'}</button>` + (m == 'rota' ? rota_(e) : m == 'aval' ? aval(e) : m == 'prob' ? prob(e) : info(e));
+    return `<button class="b o s" onclick="${m == 'info' ? 'voltarParaLista()' : "S.mode='info';renderizarPainel()"}">← ${m == 'info' ? 'Voltar à lista' : 'Voltar'}</button>` + (m == 'rota' ? exibirRota(e) : m == 'aval' ? exibirFormularioAvaliacao(e) : m == 'prob' ? exibirFormularioProblema(e) : exibirInformacoes(e));
 }
+
 // Informações do posto: status de cada carregador, conectores, preço, horário, avaliações e comentários.
-function info(e) {
+function exibirInformacoes(e) {
     const ok = e.c.includes(S.v.conn);
     return `<h2>${esc(e.n)}</h2>
 <div class="mut">${esc(e.addr || e.b + ', Manaus')}<br>Operador: ${esc(e.op)}</div>${av(e) ? '' : '<p class="err">Nenhum carregador livre agora.</p>'}<h3>Carregadores</h3>
 <div class="row">${[...e.ch].map((c, i) => `<span class="st" style="--c:${SL[c][1]}">#${i + 1} ${SL[c][0]}</span>`).join('')}</div>${Object.entries(e.mot || {}).map(([n, m]) => `<p class="mut">Motivo do carregador #${n}: ${esc(m)}</p>`).join('')}
-<dl><dt>Conectores</dt><dd>${e.c.map(esc).join(', ')} (${ok ? 'serve no seu carro' : 'não serve no seu carro'})</dd><dt>Potência</dt><dd>${e.kw} kW</dd><dt>Preço</dt><dd>R$ ${e.p.toFixed(2).replace('.', ',')} por kWh (simulado)</dd><dt>Funcionamento</dt><dd>${esc(hrs(e))}</dd><dt>Carga 20% a 80%</dt><dd>${e.kw ? 'cerca de ' + Math.round(36 / e.kw / .9 * 60) + ' min (bateria de 60 kWh)' : '-'}</dd><dt>Atualizado</dt><dd>há ${e.u} min</dd><dt>Confiabilidade</dt><dd>${e.cf}</dd><dt>Nota média</dt><dd>${avg(e)} de 5 (${e.r.length} avaliações)</dd></dl>
+<dl><dt>Conectores</dt><dd>${e.c.map(esc).join(', ')} (${ok ? 'serve no seu carro' : 'não serve no seu carro'})</dd><dt>Potência</dt><dd>${e.kw} kW</dd><dt>Preço</dt><dd>R$ ${e.p.toFixed(2).replace('.', ',')} por kWh (simulado)</dd><dt>Horário de funcionamento</dt><dd>${esc(hrs(e))}</dd><dt>Carga 20% a 80%</dt><dd>${e.kw ? 'cerca de ' + Math.round(36 / e.kw / .9 * 60) + ' min (bateria de 60 kWh)' : '-'}</dd><dt>Atualizado</dt><dd>há ${e.u} min</dd><dt>Confiabilidade</dt><dd>${e.cf}</dd><dt>Nota média</dt><dd>${avg(e)} de 5 (${e.r.length} avaliações)</dd></dl>
 <p class="mut">Endereço, conectores e potência vêm de fontes públicas. Preço e status em tempo real são simulados nesta demonstração.</p>
-<h3>Comentários</h3>${e.cm.slice(0, 5).map(c => `<p class="cm">${esc(c)}</p>`).join('') || '<p class="mut">Ainda sem comentários.</p>'}<div class="row"><button class="b" onclick="rota()" ${e.lat == null ? 'disabled' : ''}>Traçar rota</button><button class="b o"
-    onclick="S.mode='aval';S.star=0;side()">Avaliar</button><button class="b o"
-    onclick="S.mode='prob';side()">Registrar problema</button></div>`;
+<h3>Comentários</h3>${e.cm.slice(0, 5).map(c => `<p class="cm">${esc(c)}</p>`).join('') || '<p class="mut">Ainda sem comentários.</p>'}<div class="row"><button class="b" onclick="solicitarRota()" ${e.lat == null ? 'disabled' : ''}>Calcular rota</button><button class="b o"
+    onclick="S.mode='aval';S.star=0;renderizarPainel()">Avaliar</button><button class="b o"
+    onclick="S.mode='prob';renderizarPainel()">Registrar problema</button></div>`;
 }
+
+// Volta dos detalhes para a lista de resultados.
+function voltarParaLista() {
+    S.sel = null;
+    clearRoute();
+    renderizarPainel();
+}
+
+// -----------------------------------------------------------------------------
+// UC06 – CALCULAR ROTA
+// Fronteira: F-CALCULARROTA | Controle: C-CALCULARROTA | Entidade: E-ELETROPOSTO, E-VEICULO, E-CARREGADOR
+// -----------------------------------------------------------------------------
+// Inicia o modo de rota até o posto selecionado.
+async function solicitarRota() {
+    const e = gE(S.sel);
+    S.mode = 'rota';
+    clearRoute();
+    S.hist.unshift({ k: 'Rota', t: 'Até ' + e.n });
+    renderizarPainel();
+    await calcularRota();
+}
+
 // Calcula a rota de carro até o posto (Google Routes API). Se falhar, usa estimativa em linha reta e desenha no mapa.
-async function calcRoute() {
+async function calcularRota() {
     const e = gE(S.sel);
     if (!e || e.lat == null) {
         return;
@@ -2051,19 +2143,11 @@ async function calcRoute() {
             S.fit = 1;
         }
     }
-    side();
+    renderizarPainel();
 }
-// Inicia o modo de rota até o posto selecionado.
-async function rota() {
-    const e = gE(S.sel);
-    S.mode = 'rota';
-    clearRoute();
-    S.hist.unshift({ k: 'Rota', t: 'Até ' + e.n });
-    side();
-    await calcRoute();
-}
+
 // Painel da rota: distância, tempo, compatibilidade do conector e alternativas livres.
-function rota_(e) {
+function exibirRota(e) {
     const t = S.rt;
     if (!t) {
         return '<h2>Calculando rota…</h2>';
@@ -2074,275 +2158,80 @@ function rota_(e) {
 <p class="mut">Arraste o ponto azul no mapa: a rota é recalculada a partir da nova posição.</p>
 <dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa em linha reta)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd><dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd></dl>${t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
 <div class="row"><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}">Abrir no Google Maps</a></div>
-<h3>Alternativas livres e compatíveis</h3>${alt.map(a => `<button class="it" style="--c:${col(a)}" onclick="pick(${a.id})"><b>${esc(a.n)}</b><span>${dist(a).toFixed(1)} km, ${mins(a)} min</span></button>`).join('') || '<p class="mut">Nenhuma agora.</p>'}`;
+<h3>Alternativas livres e compatíveis</h3>${alt.map(a => `<button class="it" style="--c:${col(a)}" onclick="selecionarEletroposto(${a.id})"><b>${esc(a.n)}</b><span>${dist(a).toFixed(1)} km, ${mins(a)} min</span></button>`).join('') || '<p class="mut">Nenhuma agora.</p>'}`;
 }
+
+// -----------------------------------------------------------------------------
+// UC07 – AVALIAR ELETROPOSTO
+// Fronteira: F-AVALIARELETROPOSTO | Controle: C-AVALIARELETROPOSTO | Entidade: E-AVALIACAO
+// -----------------------------------------------------------------------------
 // Formulário de avaliação (estrelas e comentário).
-function aval(e) {
+function exibirFormularioAvaliacao(e) {
     return `<h2>Avaliar ${esc(e.n)}</h2>
-<div role="group" aria-label="Nota">${[1, 2, 3, 4, 5].map(i => `<button class="star" aria-label="${i} estrelas" onclick="S.star=${i};side()">${i <= S.star ? '★' : '☆'}</button>`).join('')}</div>
+<div role="group" aria-label="Nota">${[1, 2, 3, 4, 5].map(i => `<button class="star" aria-label="${i} estrelas" onclick="S.star=${i};renderizarPainel()">${i <= S.star ? '★' : '☆'}</button>`).join('')}</div>
 <label for="ac">Comentário (opcional)</label>
 <textarea id="ac" rows="3"></textarea><p class="err" id="ferr"></p>
-<button class="b" onclick="sendA()">Enviar avaliação</button>`;
+<button class="b" onclick="registrarAvaliacao()">Enviar avaliação</button>`;
 }
+
 // Envia a avaliação do posto.
-function sendA() {
+function registrarAvaliacao() {
     if (!S.star) {
         return $('#ferr').textContent = 'Escolha uma nota de 1 a 5.';
     }
     act(async () => {
-        applyS(await API('review', {
+        applyS(await API('salvarAvaliacao', {
             id: S.sel,
             star: S.star,
             comment: $('#ac').value.trim()
         }));
         S.hist.unshift({ k: 'Avaliação', t: gE(S.sel).n });
         S.mode = 'info';
-        side();
+        renderizarPainel();
         toast('Avaliação enviada.');
     });
 }
-// Formulário "Registrar problema" (informação errada, carregador quebrado etc.).
-function prob(e) {
-    return `<h2>Registrar problema</h2>
-<p class="mut">${esc(e.n)}</p>
-<label for="pt">Tipo</label>
-<select id="pt">${['Status incorreto', 'Carregador indisponível', 'Informação de preço incorreta', 'Conector incompatível', 'Problema de funcionamento', 'Horário desatualizado'].map(x => `<option>${x}</option>`).join('')}</select><label for="pd">Descrição</label>
-<textarea id="pd" rows="3"></textarea><p class="err" id="ferr"></p>
-<button class="b" onclick="sendP()">Enviar relato</button>`;
-}
-// Envia o relato de problema como ocorrência para o operador.
-function sendP() {
-    const d = $('#pd').value.trim();
-    if (d.length < 10) {
-        return $('#ferr').textContent = 'Descreva com pelo menos 10 caracteres.';
-    }
-    act(async () => {
-        applyS(await API('occ', {
-            id: S.sel,
-            tp: $('#pt').value,
-            d
-        }));
-        S.hist.unshift({ k: 'Problema', t: gE(S.sel).n });
-        S.mode = 'info';
-        side();
-        toast('Relato enviado. Situação: Aberta.');
-    });
-}
-// Aba "Veículo": nome, conector, autonomia e bateria; mostra se o carro alcança os postos.
-function veic() {
-    return `<h2>Meu veículo elétrico</h2>
-<p class="mut">Usado para indicar compatibilidade e autonomia nas rotas.</p>
-<label for="vm">Marca e modelo</label>
-<input id="vm" value="${esc(S.v.m)}"><label for="vc">Conector</label>
-<select id="vc">${CONN.map(c => `<option ${S.v.conn == c ? 'selected' : ''}>${c}</option>`).join('')}</select><label for="va">Autonomia total (km)</label>
-<input id="va" type="number" value="${S.v.aut}"><label for="vb">Bateria atual (%)</label>
-<input id="vb" type="number" value="${S.v.bat}"><p class="err" id="ferr"></p>
-<button class="b" onclick="saveV()">Salvar veículo</button>${S.user ? '' : '<p class="mut">Sem login, o veículo vale só nesta sessão.</p>'}`;
-}
-// Salva os dados do veículo (no perfil, se estiver logado).
-function saveV() {
-    const a = +$('#va').value;
-    const b = +$('#vb').value;
-    if (!$('#vm').value.trim() || !(a > 0) || $('#vb').value === '' || b < 0 || b > 100) {
-        return $('#ferr').textContent = 'Informe o modelo, autonomia maior que 0 e bateria de 0 a 100.';
-    }
-    const v = {
-        m: $('#vm').value.trim(),
-        conn: $('#vc').value,
-        aut: a,
-        bat: b
-    };
-    act(async () => {
-        if (S.user) {
-            await API('vehicle', v);
-        }
-        S.v = v;
-        side();
-        toast('Veículo salvo.');
-    });
-}
-// Aba "Conta": dados do perfil, troca de senha e saída.
-function conta() {
-    const p = S.user || {};
-    return `<h2>Minha conta</h2>
-<p class="mut">${LB[p.role]}${p.org ? ' · ' + esc(p.org) : ''} · ${esc(p.email || '')}</p>
-<label for="pn">Nome</label>
-<input id="pn" value="${esc(p.nome || '')}"><label for="pcpf">CPF</label>
-<input id="pcpf" value="${esc(p.cpf ? cpfFmt(p.cpf) : '')}" maxlength="14" oninput="this.value=cpfFmt(this.value)"><p class="err" id="ferr"></p>
-<div class="row"><button class="b" onclick="savePerfil()">Salvar perfil</button></div>
-<h3>Alterar senha</h3>
-<p class="mut">Confirme a senha atual e cadastre a nova.</p>
-<label for="pa">Senha atual</label>
-<input id="pa" type="password" autocomplete="current-password"><label for="pnw">Nova senha</label>
-<input id="pnw" type="password" autocomplete="new-password"><label for="pnw2">Confirmar nova senha</label>
-<input id="pnw2" type="password" autocomplete="new-password"><p class="err" id="ferr2"></p>
-<div class="row"><button class="b" onclick="saveSenha()">Trocar senha</button></div>`;
-}
-// Salva nome e CPF do perfil.
-function savePerfil() {
-    const n = $('#pn').value.trim();
-    const cpf = cpfDigits($('#pcpf').value);
-    if (!n) {
-        return $('#ferr').textContent = 'Informe seu nome.';
-    }
-    if (cpf && cpf.length !== 11) {
-        return $('#ferr').textContent = 'CPF deve ter 11 dígitos.';
-    }
-    act(async () => {
-        await API('profile', { nome: n, cpf });
-        S.user.nome = n;
-        S.user.cpf = cpf;
-        R();
-        toast('Perfil atualizado.');
-    });
-}
-// Troca a senha confirmando a senha atual.
-function saveSenha() {
-    const a = $('#pa').value;
-    const n = $('#pnw').value;
-    const e = $('#ferr2');
-    if (!a) {
-        return e.textContent = 'Digite a senha atual.';
-    }
-    if (n.length < 6) {
-        return e.textContent = 'A nova senha precisa ter 6 caracteres ou mais.';
-    }
-    if (n !== $('#pnw2').value) {
-        return e.textContent = 'As novas senhas não são iguais.';
-    }
-    if (n === a) {
-        return e.textContent = 'A nova senha precisa ser diferente da atual.';
-    }
-    act(async () => {
-        await API('password', { atual: a, nova: n });
-        ['pa', 'pnw', 'pnw2'].forEach(i => $('#' + i).value = '');
-        e.textContent = '';
-        toast('Senha atualizada com sucesso.');
-    });
-}
-// Aba "Atividade": notificações e histórico de buscas, consultas e rotas.
-function ativ() {
-    return `<h2>Notificações</h2>${S.not.map((n, i) => `<p class="cm" style="${n.l ? '' : 'border-color:var(--g);color:var(--k)'}">${esc(n.t)} ${n.l ? '' : `<button class="b o s" onclick="S.not[${i}].l=1;side()">Lida</button>`}</p>`).join('') || '<p class="mut">Nenhuma notificação.</p>'}<h3>Histórico</h3>${S.hist.slice(0, 25).map(h => `<p class="cm"><b>${h.k}:</b> ${esc(h.t)}</p>`).join('') || '<p class="mut">Suas buscas, rotas, avaliações e relatos aparecem aqui.</p>'}`;
-}
-// =============================================================================
-// 11. PERFIL OPERADOR E ADMINISTRADOR: POSTOS E OCORRÊNCIAS
-// =============================================================================
 
-// Botões com o status de cada carregador do posto; tocar abre a troca de status.
-const chips = e => [...e.ch].map((c, i) => `<button class="st" style="--c:${SL[c][1]};cursor:pointer" onclick="S.cg={id:${e.id},i:${i}};side()">#${i + 1} ${SL[c][0]}</button>`).join('');
-// Lista de postos com dados, status dos carregadores e botões de editar/excluir.
-function lista(L) {
-    return L.map(e => `<h3>${esc(e.n)}</h3>
-<p class="mut">${esc(e.addr || e.b)} · ${e.kw} kW · R$ ${e.p.toFixed(2).replace('.', ',')} · ${esc(e.op)}</p>
-<div class="row">${chips(e)}</div>
-<div class="row"><button class="b o s" onclick="editarPosto(${e.id})">Editar dados</button>${S.role == 'a' ? `<button class="b r s" onclick="delPosto(${e.id})">Excluir</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum eletroposto.</p>';
-}
-// Aba "Meus postos" (operador): resumo da rede, lista de postos da organização e postos de outras operadoras (somente consulta).
-function carg() {
-    if (S.cg) {
-        return chg();
-    }
-    const m = E.filter(e => e.op == S.op);
-    const all = m.flatMap(e => [...e.ch]);
-    const n = c => all.filter(x => x == c).length;
-    return `<h2>${esc(S.op)}</h2>
-<div class="kp"><div><b>${m.length}</b><span>Eletropostos</span></div>
-<div><b>${n('d')}</b><span>Livres</span></div>
-<div><b>${n('o')}</b><span>Ocupados</span></div>
-<div><b>${n('m')}</b><span>Manutenção</span></div>
-<div><b>${n('f')}</b><span>Fora de serviço</span></div>
-<div><b>${S.occ.filter(o => gE(o.e) && gE(o.e).op == S.op && o.s != 'Resolvida').length}</b><span>Ocorrências</span></div>
+// -----------------------------------------------------------------------------
+// UC08 – CADASTRAR ELETROPOSTO e UC17 – EDITAR ELETROPOSTO
+// Fronteira: F-CADASTRARELETROPOSTO, F-EDITARELETROPOSTO | Controle: C-CADASTRARELETROPOSTO, C-EDITARELETROPOSTO | Entidade: E-ELETROPOSTO, E-CARREGADOR
+// -----------------------------------------------------------------------------
+// Formulário de cadastro/edição de eletroposto (com mapa para escolher o local).
+function exibirFormularioEletroposto() {
+    const e = S.edit ? gE(S.edit) : null;
+    const cnt = t => e ? e.cn.filter(x => x == t).length : (t == 'CCS2' ? 1 : 0);
+    const f = (k, d = '') => esc(e ? e[k] : d);
+    return `<h2>${e ? 'Editar eletroposto' : 'Cadastrar eletroposto'}</h2>${e && S.role == 'o' && e.op != S.op ? `<p class="mut">Operadora: ${esc(e.op)}</p>` : ''}<p class="mut">Clique no mapa, no local do posto: latitude, longitude, bairro e endereço são preenchidos sozinhos. Arraste o marcador verde para ajustar.</p>${S.role == 'a' ? `<label for="sop">Organização</label>
+<select id="sop">${orgs().map(o => `<option ${e && e.op == o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}
+<label for="sn">Nome</label>
+<input id="sn" value="${f('n')}"><div class="g2"><div><label for="sb">Bairro</label>
+<input id="sb" value="${f('b')}"></div>
+<div><label for="sa">Endereço</label>
+<input id="sa" value="${f('addr')}"></div>
 </div>
-<p class="mut">Toque num carregador para mudar o status.</p>${lista(m)}<h3>Outros eletropostos da rede (${E.length - m.length})</h3>
-<p class="mut">Somente consulta: só a organização dona do posto altera os dados e o status (RN04).</p>${E.filter(e => e.op != S.op).map(e => `<button class="it" style="--c:${col(e)}" onclick="pick(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)} · ${esc(e.op)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p class="mut">Nenhum outro posto.</p>'}`;
+<div class="row"><button type="button" class="b o s" onclick="preencherEnderecoDoFormulario()">Preencher bairro e endereço pelo local</button></div>
+<p class="mut" id="gstat"></p>
+<div class="g2"><div><label for="sla">Latitude</label>
+<input id="sla" type="number" step="any" value="${e && e.lat != null ? e.lat : ''}"></div>
+<div><label for="slo">Longitude</label>
+<input id="slo" type="number" step="any" value="${e && e.lng != null ? e.lng : ''}"></div>
+</div>
+<div class="g2"><div><label for="sk">Potência (kW)</label>
+<input id="sk" type="number" min="1" value="${e ? e.kw : ''}"></div>
+<div><label for="sp">Preço por kWh (R$)</label>
+<input id="sp" type="number" min="0" step="0.01" value="${e ? e.p : ''}"></div>
+</div>
+<label for="sh">Horário de funcionamento</label>
+<input id="sh" placeholder="24 horas ou 6h às 22h" value="${f('h')}">
+<label>Carregadores por conector</label>
+<div class="g2">${CONN.map((t, i) => `<div><span class="mut">${t}</span><input id="sc${i + 1}" type="number" min="0" max="20" value="${cnt(t)}"></div>`).join('')}</div>
+<p class="err" id="ferr"></p>
+<div class="row"><button class="b" onclick="salvarDadosEletroposto()">${e ? 'Salvar alterações' : 'Cadastrar eletroposto'}</button>${e ? '<button class="b o" onclick="S.edit=null;S.tab=S.role==\'a\'?\'adm\':\'carg\';renderizarPainel()">Cancelar</button>' : ''}</div>
+<h3>${S.role == 'a' ? 'Todos os eletropostos' : 'Seus eletropostos'}: clique para editar</h3>${(S.role == 'a' ? E : E.filter(x => x.op == S.op)).map(x => `<button class="it" style="--c:${col(x)}" onclick="carregarDadosEletroposto(${x.id})"><b>${esc(x.n)}${e && e.id == x.id ? ' (editando)' : ''}</b><span>${esc(x.b)} · ${x.kw} kW${S.role == 'a' ? ' · ' + esc(x.op) : ''}</span></button>`).join('') || '<p class="mut">Nenhum eletroposto cadastrado ainda.</p>'}`;
 }
-// Aba "Eletropostos" (administrador): todos os postos de todas as organizações.
-function adm() {
-    if (S.cg) {
-        return chg();
-    }
-    return `<h2>Todos os eletropostos</h2>
-<div class="row"><button class="b" onclick="S.edit=null;S.tab='cad';side()">Novo eletroposto</button></div>
-<p class="mut">Como administrador você gerencia qualquer organização.</p>${lista(E)}`;
-}
-// Exclui um posto (e suas avaliações e ocorrências) depois de confirmar.
-function delPosto(id) {
-    const e = gE(id);
-    if (!confirm(`Excluir "${e.n}" e suas avaliações e ocorrências? Não dá para desfazer.`)) {
-        return;
-    }
-    act(async () => {
-        applyS(await API('stationDel', { id }));
-        side();
-        toast('Eletroposto excluído.');
-    });
-}
-// Tela de troca de status de um carregador (livre, ocupado, manutenção, fora de serviço) com motivo.
-function chg() {
-    const e = gE(S.cg.id);
-    const c = e.ch[S.cg.i];
-    return `<button class="b o s" onclick="S.cg=null;side()">← Voltar</button><h2>${esc(e.n)}, carregador #${S.cg.i + 1}</h2>
-<p class="mut">Status atual: ${SL[c][0]}</p>${e.mot && e.mot[S.cg.i + 1] ? `<p class="mut">Motivo atual: ${esc(e.mot[S.cg.i + 1])}</p>` : ''}<label for="cs">Novo status</label>
-<select id="cs">${Object.entries(SL).map(([k, v]) => `<option value="${k}" ${k == c ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><label for="cm">Motivo (obrigatório em manutenção ou fora de serviço)</label>
-<input id="cm"><p class="err" id="ferr"></p>
-<button class="b" onclick="sendC()">Atualizar status</button>`;
-}
-// Grava o novo status do carregador e registra o histórico.
-function sendC() {
-    const s = $('#cs').value;
-    const m = $('#cm').value.trim();
-    const e = gE(S.cg.id);
-    const i = S.cg.i;
-    if ((s == 'm' || s == 'f') && !m) {
-        return $('#ferr').textContent = 'Informe o motivo.';
-    }
-    if (!confirm(`Alterar o carregador #${i + 1} de ${e.n} para "${SL[s][0]}"?`)) {
-        return;
-    }
-    act(async () => {
-        applyS(await API('charger', {
-            id: e.id,
-            i,
-            s,
-            motivo: m
-        }));
-        S.cg = null;
-        side();
-        toast('Status atualizado. Os motoristas serão notificados.');
-    });
-}
-// Aba "Ocorrências" (operador): problemas relatados e comentários dos motoristas.
-function ocor() {
-    if (S.ro) {
-        return `<button class="b o s" onclick="S.ro=null;side()">← Voltar</button><h2>Responder ocorrência</h2>
-<label for="rt">Resposta</label>
-<textarea id="rt" rows="3"></textarea><label for="rs">Situação</label>
-<select id="rs"><option>Em análise</option><option>Resolvida</option></select><p class="err" id="ferr"></p>
-<button class="b" onclick="sendR()">Enviar resposta</button>`;
-    }
-    const l = S.occ.filter(o => gE(o.e)).sort((a, b) => (gE(b.e).op == S.op) - (gE(a.e).op == S.op));
-    const cm = S.rev.filter(r => gE(r.e)).sort((a, b) => (gE(b.e).op == S.op) - (gE(a.e).op == S.op));
-    return `<h2>Ocorrências</h2>${l.map(o => `<div class="it" style="--c:${o.s == 'Resolvida' ? '#1E8E4F' : '#D49A00'}"><b>${esc(o.tp)}</b><span>${esc(gE(o.e).n)}${gE(o.e).op == S.op ? '' : ' · ' + esc(gE(o.e).op)}</span><span style="color:var(--k)">${esc(o.d)}</span><span class="s2">${o.s}</span>${o.rs ? `<span>Resposta: ${esc(o.rs)}</span>` : ''}${gE(o.e).op == S.op ? `<button class="b s" style="margin-top:6px" onclick="S.ro=${o.id};side()">Responder</button>` : '<span class="mut">Somente leitura (outra operadora)</span>'}</div>`).join('') || '<p class="mut">Nenhuma ocorrência na rede.</p>'}<h3>Comentários dos motoristas</h3>${cm.slice(0, 30).map(r => `<div class="it" style="--c:var(--g)"><b>${esc(gE(r.e).n)}${gE(r.e).op == S.op ? '' : ' · ' + esc(gE(r.e).op)}${r.star ? ' · ' + '★'.repeat(+r.star) : ''}</b><span style="color:var(--k)">${esc(r.t)}</span></div>`).join('') || '<p class="mut">Nenhum comentário ainda.</p>'}`;
-}
-// Envia a resposta do operador a uma ocorrência e atualiza a situação.
-function sendR() {
-    const t = $('#rt').value.trim();
-    if (!t) {
-        return $('#ferr').textContent = 'Escreva uma resposta.';
-    }
-    act(async () => {
-        applyS(await API('resp', {
-            oid: S.ro,
-            rs: t,
-            s: $('#rs').value
-        }));
-        S.ro = null;
-        side();
-        toast('Resposta enviada.');
-    });
-}
+
 // Abre o formulário da aba "Cadastrar" para editar um posto: carrega os dados nos campos, sobe o painel ao topo e marca o local no mapa.
-function editarPosto(id) {
+function carregarDadosEletroposto(id) {
     const e = gE(id);
     if (!e) {
         return;
@@ -2355,50 +2244,18 @@ function editarPosto(id) {
     S.tab = 'cad';
     S.cg = null;
     S.ro = null;
-    side();
+    renderizarPainel();
     $('#side').scrollTop = 0;
     toast('Editando: ' + e.n);
     if (map && e.lat != null) {
         map.panTo({ lat: e.lat, lng: e.lng });
         map.setZoom(15);
-        setPick(e.lat, e.lng);
+        marcarLocalNoMapa(e.lat, e.lng);
     }
 }
-// Formulário de cadastro/edição de eletroposto (com mapa para escolher o local).
-function cadPosto() {
-    const e = S.edit ? gE(S.edit) : null;
-    const cnt = t => e ? e.cn.filter(x => x == t).length : (t == 'CCS2' ? 1 : 0);
-    const f = (k, d = '') => esc(e ? e[k] : d);
-    return `<h2>${e ? 'Editar eletroposto' : 'Cadastrar eletroposto'}</h2>${e && S.role == 'o' && e.op != S.op ? `<p class="mut">Operadora: ${esc(e.op)}</p>` : ''}<p class="mut">Clique no mapa, no local do posto: latitude, longitude, bairro e endereço são preenchidos sozinhos. Arraste o marcador verde para ajustar.</p>${S.role == 'a' ? `<label for="sop">Organização</label>
-<select id="sop">${orgs().map(o => `<option ${e && e.op == o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}
-<label for="sn">Nome</label>
-<input id="sn" value="${f('n')}"><div class="g2"><div><label for="sb">Bairro</label>
-<input id="sb" value="${f('b')}"></div>
-<div><label for="sa">Endereço</label>
-<input id="sa" value="${f('addr')}"></div>
-</div>
-<div class="row"><button type="button" class="b o s" onclick="geoForm()">Preencher bairro e endereço pelo local</button></div>
-<p class="mut" id="gstat"></p>
-<div class="g2"><div><label for="sla">Latitude</label>
-<input id="sla" type="number" step="any" value="${e && e.lat != null ? e.lat : ''}"></div>
-<div><label for="slo">Longitude</label>
-<input id="slo" type="number" step="any" value="${e && e.lng != null ? e.lng : ''}"></div>
-</div>
-<div class="g2"><div><label for="sk">Potência (kW)</label>
-<input id="sk" type="number" min="1" value="${e ? e.kw : ''}"></div>
-<div><label for="sp">Preço por kWh (R$)</label>
-<input id="sp" type="number" min="0" step="0.01" value="${e ? e.p : ''}"></div>
-</div>
-<label for="sh">Funcionamento</label>
-<input id="sh" placeholder="24 horas ou 6h às 22h" value="${f('h')}">
-<label>Carregadores por conector</label>
-<div class="g2">${CONN.map((t, i) => `<div><span class="mut">${t}</span><input id="sc${i + 1}" type="number" min="0" max="20" value="${cnt(t)}"></div>`).join('')}</div>
-<p class="err" id="ferr"></p>
-<div class="row"><button class="b" onclick="sendPosto()">${e ? 'Salvar alterações' : 'Cadastrar eletroposto'}</button>${e ? '<button class="b o" onclick="S.edit=null;S.tab=S.role==\'a\'?\'adm\':\'carg\';side()">Cancelar</button>' : ''}</div>
-<h3>${S.role == 'a' ? 'Todos os eletropostos' : 'Seus eletropostos'}: clique para editar</h3>${(S.role == 'a' ? E : E.filter(x => x.op == S.op)).map(x => `<button class="it" style="--c:${col(x)}" onclick="editarPosto(${x.id})"><b>${esc(x.n)}${e && e.id == x.id ? ' (editando)' : ''}</b><span>${esc(x.b)} · ${x.kw} kW${S.role == 'a' ? ' · ' + esc(x.op) : ''}</span></button>`).join('') || '<p class="mut">Nenhum eletroposto cadastrado ainda.</p>'}`;
-}
+
 // Coloca/move o marcador do local escolhido no mapa e preenche latitude e longitude.
-function setPick(lat, lng) {
+function marcarLocalNoMapa(lat, lng) {
     $('#sla').value = lat.toFixed(6);
     $('#slo').value = lng.toFixed(6);
     if (!map) {
@@ -2424,17 +2281,19 @@ function setPick(lat, lng) {
     pickMk.addListener('dragend', e => {
         const la = e.latLng.lat();
         const lo = e.latLng.lng();
-        setPick(la, lo);
-        fillFromPoint(la, lo);
+        marcarLocalNoMapa(la, lo);
+        preencherEnderecoPeloLocal(la, lo);
     });
 }
+
 // Extrai um tipo de componente (rua, bairro...) da resposta do Google Geocoder.
 const gcomp = (c, t) => {
     const x = (c || []).find(y => y.types.includes(t));
     return x ? x.long_name : '';
 };
+
 // Geocodificação reversa: descobre rua, número e bairro a partir de coordenadas (Google; se falhar, OpenStreetMap).
-async function revGeo(lat, lng) {
+async function buscarEnderecoPeloLocal(lat, lng) {
     try {
         if (window.google && google.maps && !window.gmBad) {
             const r = await new google.maps.Geocoder().geocode({ location: { lat, lng } });
@@ -2468,13 +2327,14 @@ async function revGeo(lat, lng) {
     }
     return null;
 }
+
 // Preenche endereço e bairro do formulário a partir de um ponto do mapa.
-async function fillFromPoint(lat, lng, soBairro) {
+async function preencherEnderecoPeloLocal(lat, lng, soBairro) {
     const st = $('#gstat');
     if (st) {
         st.textContent = 'Buscando o endereço do local…';
     }
-    const a = await revGeo(lat, lng);
+    const a = await buscarEnderecoPeloLocal(lat, lng);
     if (!$('#sa')) {
         return;
     }
@@ -2495,12 +2355,13 @@ async function fillFromPoint(lat, lng, soBairro) {
         st.innerHTML = '<span class="ok">Bairro e endereço preenchidos pelo local escolhido. Confira e corrija se precisar.</span>';
     }
 }
+
 // Botão "buscar local": usa as coordenadas já informadas ou procura o endereço digitado.
-async function geoForm() {
+async function preencherEnderecoDoFormulario() {
     const la = parseFloat($('#sla').value);
     const lo = parseFloat($('#slo').value);
     if (!isNaN(la) && !isNaN(lo)) {
-        await fillFromPoint(la, lo);
+        await preencherEnderecoPeloLocal(la, lo);
         return;
     }
     const a = $('#sa').value.trim();
@@ -2531,15 +2392,16 @@ async function geoForm() {
     if (!p) {
         return $('#ferr').textContent = 'Não foi possível localizar esse endereço. Clique no mapa no local do posto.';
     }
-    setPick(p.lat, p.lng);
+    marcarLocalNoMapa(p.lat, p.lng);
     if (map) {
         map.panTo(p);
         map.setZoom(17);
     }
-    await fillFromPoint(p.lat, p.lng, true);
+    await preencherEnderecoPeloLocal(p.lat, p.lng, true);
 }
+
 // Valida e salva o eletroposto (novo ou editado).
-function sendPosto() {
+function salvarDadosEletroposto() {
     const g = i => $('#' + i).value.trim();
     const n = g('sn');
     const b = g('sb');
@@ -2575,7 +2437,7 @@ function sendPosto() {
     const ch = c.map(t => pool[t] && pool[t].length ? pool[t].shift() : 'd').join('');
     const op = S.role == 'a' ? $('#sop').value : (S.edit && gE(S.edit) ? gE(S.edit).op : S.op);
     act(async () => {
-        applyS(await API(S.edit ? 'stationUpd' : 'station', {
+        applyS(await API(S.edit ? 'atualizarEletroposto' : 'salvarEletroposto', {
             id: S.edit,
             op,
             nome: n,
@@ -2596,29 +2458,116 @@ function sendPosto() {
             pickMk.setMap(null);
             pickMk = null;
         }
-        side();
+        renderizarPainel();
         toast(was ? 'Eletroposto atualizado.' : 'Eletroposto cadastrado.');
     });
 }
-// =============================================================================
-// 12. PERFIL GESTOR PÚBLICO E ADMINISTRADOR: PAINEL, RELATÓRIO E USUÁRIOS
-// =============================================================================
 
+// -----------------------------------------------------------------------------
+// ABAS DE ELETROPOSTOS DO OPERADOR E DO ADMINISTRADOR (usadas pelos UC08, UC09, UC17 e UC18)
+// -----------------------------------------------------------------------------
+// Aba "Meus eletropostos" (operador): resumo da rede, lista de postos da organização e postos de outras operadoras (somente consulta).
+function exibirMeusEletropostos() {
+    if (S.cg) {
+        return exibirFormularioStatus();
+    }
+    const m = E.filter(e => e.op == S.op);
+    const all = m.flatMap(e => [...e.ch]);
+    const n = c => all.filter(x => x == c).length;
+    return `<h2>${esc(S.op)}</h2>
+<div class="kp"><div><b>${m.length}</b><span>Eletropostos</span></div>
+<div><b>${n('d')}</b><span>Livres</span></div>
+<div><b>${n('o')}</b><span>Ocupados</span></div>
+<div><b>${n('m')}</b><span>Manutenção</span></div>
+<div><b>${n('f')}</b><span>Fora de serviço</span></div>
+<div><b>${S.occ.filter(o => gE(o.e) && gE(o.e).op == S.op && o.s != 'Resolvida').length}</b><span>Ocorrências</span></div>
+</div>
+<p class="mut">Toque num carregador para mudar o status.</p>${exibirListaEletropostos(m)}<h3>Outros eletropostos da rede (${E.length - m.length})</h3>
+<p class="mut">Somente consulta: só a organização dona do posto altera os dados e o status (RN04).</p>${E.filter(e => e.op != S.op).map(e => `<button class="it" style="--c:${col(e)}" onclick="selecionarEletroposto(${e.id})"><b>${esc(e.n)}</b><span>${esc(e.b)} · ${esc(e.op)}${e.lat == null ? ' (sem posição no mapa)' : ': ' + dist(e).toFixed(1) + ' km'}</span><span class="s2">${av(e) ? av(e) + ' de ' + e.ch.length + ' livres' : 'Nenhum carregador livre'}</span><span>${e.kw} kW, R$ ${e.p.toFixed(2).replace('.', ',')}/kWh · nota ${avg(e)} · atualizado há ${e.u} min</span></button>`).join('') || '<p class="mut">Nenhum outro posto.</p>'}`;
+}
+
+// Aba "Eletropostos" (administrador): todos os postos de todas as organizações.
+function exibirTodosEletropostos() {
+    if (S.cg) {
+        return exibirFormularioStatus();
+    }
+    return `<h2>Todos os eletropostos</h2>
+<div class="row"><button class="b" onclick="S.edit=null;S.tab='cad';renderizarPainel()">Novo eletroposto</button></div>
+<p class="mut">Como administrador você gerencia qualquer organização.</p>${exibirListaEletropostos(E)}`;
+}
+
+// Lista de postos com dados, status dos carregadores e botões de editar/excluir.
+function exibirListaEletropostos(L) {
+    return L.map(e => `<h3>${esc(e.n)}</h3>
+<p class="mut">${esc(e.addr || e.b)} · ${e.kw} kW · R$ ${e.p.toFixed(2).replace('.', ',')} · ${esc(e.op)}</p>
+<div class="row">${exibirCarregadores(e)}</div>
+<div class="row"><button class="b o s" onclick="carregarDadosEletroposto(${e.id})">Editar dados</button>${S.role == 'a' ? `<button class="b r s" onclick="excluirEletroposto(${e.id})">Excluir</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum eletroposto.</p>';
+}
+
+// Botões com o status de cada carregador do posto; tocar abre a troca de status.
+const exibirCarregadores = e => [...e.ch].map((c, i) => `<button class="st" style="--c:${SL[c][1]};cursor:pointer" onclick="S.cg={id:${e.id},i:${i}};renderizarPainel()">#${i + 1} ${SL[c][0]}</button>`).join('');
+
+// -----------------------------------------------------------------------------
+// UC09 – ATUALIZAR STATUS DO CARREGADOR
+// Fronteira: F-ATUALIZARSTATUS | Controle: C-ATUALIZARSTATUS | Entidade: E-CARREGADOR, E-ELETROPOSTO
+// -----------------------------------------------------------------------------
+// Tela de troca de status de um carregador (livre, ocupado, manutenção, fora de serviço) com motivo.
+function exibirFormularioStatus() {
+    const e = gE(S.cg.id);
+    const c = e.ch[S.cg.i];
+    return `<button class="b o s" onclick="S.cg=null;renderizarPainel()">← Voltar</button><h2>${esc(e.n)}, carregador #${S.cg.i + 1}</h2>
+<p class="mut">Status atual: ${SL[c][0]}</p>${e.mot && e.mot[S.cg.i + 1] ? `<p class="mut">Motivo atual: ${esc(e.mot[S.cg.i + 1])}</p>` : ''}<label for="cs">Novo status</label>
+<select id="cs">${Object.entries(SL).map(([k, v]) => `<option value="${k}" ${k == c ? 'selected' : ''}>${v[0]}</option>`).join('')}</select><label for="cm">Motivo (obrigatório em manutenção ou fora de serviço)</label>
+<input id="cm"><p class="err" id="ferr"></p>
+<button class="b" onclick="atualizarStatus()">Atualizar status</button>`;
+}
+
+// Grava o novo status do carregador e registra o histórico.
+function atualizarStatus() {
+    const s = $('#cs').value;
+    const m = $('#cm').value.trim();
+    const e = gE(S.cg.id);
+    const i = S.cg.i;
+    if ((s == 'm' || s == 'f') && !m) {
+        return $('#ferr').textContent = 'Informe o motivo.';
+    }
+    if (!confirm(`Alterar o carregador #${i + 1} de ${e.n} para "${SL[s][0]}"?`)) {
+        return;
+    }
+    act(async () => {
+        applyS(await API('atualizarStatus', {
+            id: e.id,
+            i,
+            s,
+            motivo: m
+        }));
+        S.cg = null;
+        renderizarPainel();
+        toast('Status atualizado. Os motoristas serão notificados.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC10 – CONSULTAR PAINEL DA REDE
+// Fronteira: F-CONSULTARPAINELREDE | Controle: C-CONSULTARPAINELREDE | Entidade: E-ORGANIZACAO, E-ELETROPOSTO, E-CARREGADOR, E-AVALIACAO
+// -----------------------------------------------------------------------------
 // Postos filtrados pelo painel do gestor (por operador e situação).
-function G() {
+function consultarDadosRede() {
     const g = S.gf;
     return E.filter(e => (!g.op || e.op == g.op) && (!g.st || (g.st == 'ind' ? !av(e) : av(e))));
 }
+
 // Filtros do painel do gestor (operador e situação).
-const gfilt = () => `<div class="row"><select aria-label="Operador" onchange="S.gf.op=this.value;side()">${opt([['', 'Todos os operadores'], ...orgs().map(o => [o, o])], S.gf.op)}</select><select aria-label="Situação" onchange="S.gf.st=this.value;side()">${opt([['', 'Qualquer situação'], ['ind', 'Sem carregador livre'], ['dis', 'Com carregador livre']], S.gf.st)}</select></div>`;
+const exibirFiltrosGestor = () => `<div class="row"><select aria-label="Operador" onchange="S.gf.op=this.value;renderizarPainel()">${opt([['', 'Todos os operadores'], ...orgs().map(o => [o, o])], S.gf.op)}</select><select aria-label="Situação" onchange="S.gf.st=this.value;renderizarPainel()">${opt([['', 'Qualquer situação'], ['ind', 'Sem carregador livre'], ['dis', 'Com carregador livre']], S.gf.st)}</select></div>`;
+
 // Aba "Painel" (gestor/admin): indicadores, gráfico de demanda por hora e situação dos postos.
-function painel() {
-    const L = G();
+function exibirIndicadores() {
+    const L = consultarDadosRede();
     const all = L.flatMap(e => [...e.ch]);
     const n = c => all.filter(x => x == c).length;
     const t = all.length || 1;
     const h = [4, 6, 12, 24, 28, 22, 30, 36, 40, 25, 12, 6];
-    return `${gfilt()}<div class="kp"><div><b>${L.length}</b><span>Eletropostos</span></div>
+    return `${exibirFiltrosGestor()}<div class="kp"><div><b>${L.length}</b><span>Eletropostos</span></div>
 <div><b>${all.length}</b><span>Carregadores</span></div>
 <div><b>${Math.round(n('d') / t * 100)}%</b><span>Disponibilidade</span></div>
 <div><b>${n('o')}</b><span>Ocupados</span></div>
@@ -2628,24 +2577,29 @@ function painel() {
 <h3>Demanda por horário, 6h às 24h (exemplo)</h3>
 <div class="bar" role="img" aria-label="Pico entre 16h e 20h">${h.map(v => `<i style="height:${v * 2.2}px"></i>`).join('')}</div>
 <p class="mut">Os círculos verdes no mapa mostram a demanda simulada em cada posto.</p>
-<div class="row"><button class="b" onclick="csv()">Exportar CSV</button></div>
+<div class="row"><button class="b" onclick="gerarCsv()">Exportar CSV</button></div>
 <h3>Eletropostos</h3>${L.map(e => `<div class="it" style="--c:${col(e)}"><b>${esc(e.n)}</b><span>${esc(e.op)}, ${esc(e.b)}</span><span>Ocupação ${Math.round([...e.ch].filter(c => c == 'o').length / e.ch.length * 100)}%, ${[...e.ch].filter(c => c == 'm' || c == 'f').length} indisponíveis, confiabilidade ${e.cf}</span></div>`).join('')}`;
 }
+
+// -----------------------------------------------------------------------------
+// UC11 – CONSULTAR RELATÓRIO
+// Fronteira: F-CONSULTARRELATORIO | Controle: C-CONSULTARRELATORIO | Entidade: E-ORGANIZACAO, E-ELETROPOSTO, E-CARREGADOR, E-AVALIACAO, E-OCORRENCIA
+// -----------------------------------------------------------------------------
 // Aba "Relatório" (gestor/admin): resumo por eletroposto, com exportação em CSV.
-function relatorio() {
-    const L = G();
+function exibirRelatorio() {
+    const L = consultarDadosRede();
     const occ = L.flatMap(e => S.occ.filter(o => o.e == e.id));
     const ind = L.reduce((a, e) => a + [...e.ch].filter(c => c == 'm' || c == 'f').length, 0);
     const dm = L.reduce((a, e) => a + [...e.ch].filter(c => c == 'o').length, 0);
     return `<h2>Relatório da rede</h2>
-<p class="mut">Demonstrativo de demanda e indisponibilidade.</p>${gfilt()}<div class="kp"><div><b>${L.length}</b><span>Eletropostos</span></div>
+<p class="mut">Demonstrativo de demanda e indisponibilidade.</p>${exibirFiltrosGestor()}<div class="kp"><div><b>${L.length}</b><span>Eletropostos</span></div>
 <div><b>${dm}</b><span>Ocupados</span></div>
 <div><b>${ind}</b><span>Indisponíveis</span></div>
 <div><b>${occ.length}</b><span>Ocorrências</span></div>
 <div><b>${occ.filter(o => o.s == 'Resolvida').length}</b><span>Resolvidas</span></div>
 <div><b>${occ.filter(o => o.s != 'Resolvida').length}</b><span>Em aberto</span></div>
 </div>
-<div class="row"><button class="b" onclick="csv()">Exportar CSV</button></div>
+<div class="row"><button class="b" onclick="gerarCsv()">Exportar CSV</button></div>
 <h3>Resumo por eletroposto</h3>
 <div class="scroll"><table class="report"><thead><tr><th>Posto</th><th>Operador</th><th>Ocupados</th><th>Indisp.</th><th>Demanda*</th><th>Nota</th><th>Atualiz.</th></tr>
 </thead>
@@ -2653,9 +2607,233 @@ function relatorio() {
 </div>
 <p class="mut">*Demanda simulada.</p>`;
 }
+
+// -----------------------------------------------------------------------------
+// UC12 – CADASTRAR VEICULO ELETRICO
+// Fronteira: F-CADASTRARVEICULO | Controle: C-CADASTRARVEICULO | Entidade: E-VEICULO
+// -----------------------------------------------------------------------------
+// Aba "Veículo": nome, conector, autonomia e bateria; mostra se o carro alcança os postos.
+function exibirFormularioVeiculo() {
+    return `<h2>Meu veículo elétrico</h2>
+<p class="mut">Usado para indicar compatibilidade e autonomia nas rotas.</p>
+<label for="vm">Marca e modelo</label>
+<input id="vm" value="${esc(S.v.m)}"><label for="vc">Conector</label>
+<select id="vc">${CONN.map(c => `<option ${S.v.conn == c ? 'selected' : ''}>${c}</option>`).join('')}</select><label for="va">Autonomia total (km)</label>
+<input id="va" type="number" value="${S.v.aut}"><label for="vb">Bateria atual (%)</label>
+<input id="vb" type="number" value="${S.v.bat}"><p class="err" id="ferr"></p>
+<button class="b" onclick="salvarVeiculo()">Salvar veículo</button>${S.user ? '' : '<p class="mut">Sem login, o veículo vale só nesta sessão.</p>'}`;
+}
+
+// Salva os dados do veículo (no perfil, se estiver logado).
+function salvarVeiculo() {
+    const a = +$('#va').value;
+    const b = +$('#vb').value;
+    if (!$('#vm').value.trim() || !(a > 0) || $('#vb').value === '' || b < 0 || b > 100) {
+        return $('#ferr').textContent = 'Informe o modelo, autonomia maior que 0 e bateria de 0 a 100.';
+    }
+    const v = {
+        m: $('#vm').value.trim(),
+        conn: $('#vc').value,
+        aut: a,
+        bat: b
+    };
+    act(async () => {
+        if (S.user) {
+            await API('salvarVeiculo', v);
+        }
+        S.v = v;
+        renderizarPainel();
+        toast('Veículo salvo.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC13 – REGISTRAR PROBLEMA NO ELETROPOSTO
+// Fronteira: F-REGISTRARPROBLEMA | Controle: C-REGISTRARPROBLEMA | Entidade: E-OCORRENCIA
+// -----------------------------------------------------------------------------
+// Formulário "Registrar problema" (informação errada, carregador quebrado etc.).
+function exibirFormularioProblema(e) {
+    return `<h2>Registrar problema</h2>
+<p class="mut">${esc(e.n)}</p>
+<label for="pt">Tipo</label>
+<select id="pt">${['Status incorreto', 'Carregador indisponível', 'Informação de preço incorreta', 'Conector incompatível', 'Problema de funcionamento', 'Horário desatualizado'].map(x => `<option>${x}</option>`).join('')}</select><label for="pd">Descrição</label>
+<textarea id="pd" rows="3"></textarea><p class="err" id="ferr"></p>
+<button class="b" onclick="registrarProblema()">Registrar problema</button>`;
+}
+
+// Envia o relato de problema como ocorrência para o operador.
+function registrarProblema() {
+    const d = $('#pd').value.trim();
+    if (d.length < 10) {
+        return $('#ferr').textContent = 'Descreva com pelo menos 10 caracteres.';
+    }
+    act(async () => {
+        applyS(await API('salvarOcorrencia', {
+            id: S.sel,
+            tp: $('#pt').value,
+            d
+        }));
+        S.hist.unshift({ k: 'Problema', t: gE(S.sel).n });
+        S.mode = 'info';
+        renderizarPainel();
+        toast('Problema registrado. Situação: Aberta.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC14 – CONSULTAR NOTIFICACOES DE DISPONIBILIDADE
+// Fronteira: F-CONSULTARNOTIFICACOES | Controle: C-CONSULTARNOTIFICACOES | Entidade: E-NOTIFICACAO
+// -----------------------------------------------------------------------------
+// Aba "Atividade": notificações e histórico de buscas, consultas e rotas.
+function exibirNotificacoes() {
+    return `<h2>Notificações</h2>${S.not.map((n, i) => `<p class="cm" style="${n.l ? '' : 'border-color:var(--g);color:var(--k)'}">${esc(n.t)} ${n.l ? '' : `<button class="b o s" onclick="marcarComoLida(${i})">Lida</button>`}</p>`).join('') || '<p class="mut">Nenhuma notificação.</p>'}<h3>Histórico</h3>${S.hist.slice(0, 25).map(h => `<p class="cm"><b>${h.k}:</b> ${esc(h.t)}</p>`).join('') || '<p class="mut">Suas buscas, rotas, avaliações e relatos aparecem aqui.</p>'}`;
+}
+
+// F-CONSULTARNOTIFICACOES.MARCARCOMOLIDA: marca a notificação como lida (vale só nesta tela; não é gravado no banco).
+function marcarComoLida(i) {
+    S.not[i].l = 1;
+    renderizarPainel();
+}
+
+// -----------------------------------------------------------------------------
+// UC15 – RECUPERAR SENHA
+// Fronteira: F-RECUPERARSENHA | Controle: C-RECUPERARSENHA
+// -----------------------------------------------------------------------------
+// C-RECUPERARSENHA.ENVIARLINKRECUPERACAO: envia o link de recuperação para o e-mail.
+function enviarLinkRecuperacao() {
+    const e = campoAcesso('ae');
+    if (!/^\S+@\S+\.\S+$/.test(e)) {
+        return erroAcesso('Digite um e-mail válido.');
+    }
+    API('enviarLinkRecuperacao', { email: e }).then(() => okAcesso('Se o e-mail estiver cadastrado, você receberá o link em instantes. Confira também o spam.')).catch(x => erroAcesso(x.message));
+}
+// C-RECUPERARSENHA.VALIDARNOVASENHA e SALVARNOVASENHA: grava a nova senha escolhida pelo link do e-mail.
+function salvarNovaSenha() {
+    const n = $('#ap').value;
+    if (n.length < 6) {
+        return erroAcesso('A senha precisa ter 6 caracteres ou mais.');
+    }
+    if (n !== $('#ap2').value) {
+        return erroAcesso('As senhas não são iguais.');
+    }
+    API('salvarNovaSenha', { nova: n }).then(async () => {
+        S.rec = false;
+        history.replaceState(null, '', location.pathname);
+        try {
+            liberarAcesso((await API('consultarPerfil')).user);
+        } catch (_) {
+            S.am = 'login';
+        }
+        renderizarTela();
+        toast('Senha alterada com sucesso.');
+    }).catch(x => erroAcesso(x.message));
+}
+
+// -----------------------------------------------------------------------------
+// UC16 – EDITAR CONTA
+// Fronteira: F-EDITARCONTA | Controle: C-EDITARCONTA | Entidade: E-USUARIO
+// -----------------------------------------------------------------------------
+// Aba "Conta": dados do perfil, troca de senha e saída.
+function exibirConta() {
+    const p = S.user || {};
+    return `<h2>Minha conta</h2>
+<p class="mut">${LB[p.role]}${p.org ? ' · ' + esc(p.org) : ''} · ${esc(p.email || '')}</p>
+<label for="pn">Nome</label>
+<input id="pn" value="${esc(p.nome || '')}"><label for="pcpf">CPF</label>
+<input id="pcpf" value="${esc(p.cpf ? cpfFmt(p.cpf) : '')}" maxlength="14" oninput="this.value=cpfFmt(this.value)"><p class="err" id="ferr"></p>
+<div class="row"><button class="b" onclick="salvarPerfil()">Salvar dados da conta</button></div>
+<h3>Trocar senha</h3>
+<p class="mut">Confirme a senha atual e cadastre a nova.</p>
+<label for="pa">Senha atual</label>
+<input id="pa" type="password" autocomplete="current-password"><label for="pnw">Nova senha</label>
+<input id="pnw" type="password" autocomplete="new-password"><label for="pnw2">Confirmar nova senha</label>
+<input id="pnw2" type="password" autocomplete="new-password"><p class="err" id="ferr2"></p>
+<div class="row"><button class="b" onclick="atualizarSenha()">Trocar senha</button></div>`;
+}
+
+// Salva nome e CPF do perfil.
+function salvarPerfil() {
+    const n = $('#pn').value.trim();
+    const cpf = cpfDigits($('#pcpf').value);
+    if (!n) {
+        return $('#ferr').textContent = 'Informe seu nome.';
+    }
+    if (cpf && cpf.length !== 11) {
+        return $('#ferr').textContent = 'CPF deve ter 11 dígitos.';
+    }
+    act(async () => {
+        await API('atualizarPerfil', { nome: n, cpf });
+        S.user.nome = n;
+        S.user.cpf = cpf;
+        renderizarTela();
+        toast('Perfil atualizado.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC18 – EXCLUIR ELETROPOSTO
+// Fronteira: F-EXCLUIRELETROPOSTO | Controle: C-EXCLUIRELETROPOSTO | Entidade: E-ELETROPOSTO
+// -----------------------------------------------------------------------------
+// Exclui um posto (e suas avaliações e ocorrências) depois de confirmar.
+function excluirEletroposto(id) {
+    const e = gE(id);
+    if (!confirm(`Excluir "${e.n}" e suas avaliações e ocorrências? Não dá para desfazer.`)) {
+        return;
+    }
+    act(async () => {
+        applyS(await API('excluirEletroposto', { id }));
+        renderizarPainel();
+        toast('Eletroposto excluído.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC19 – CONSULTAR OCORRENCIAS
+// Fronteira: F-CONSULTAROCORRENCIAS | Controle: C-CONSULTAROCORRENCIAS | Entidade: E-OCORRENCIA, E-ELETROPOSTO, E-AVALIACAO
+// -----------------------------------------------------------------------------
+// Aba "Ocorrências" (operador): problemas relatados e comentários dos motoristas.
+function exibirOcorrencias() {
+    if (S.ro) {
+        return `<button class="b o s" onclick="S.ro=null;renderizarPainel()">← Voltar</button><h2>Responder ocorrência</h2>
+<label for="rt">Resposta</label>
+<textarea id="rt" rows="3"></textarea><label for="rs">Situação</label>
+<select id="rs"><option>Em análise</option><option>Resolvida</option></select><p class="err" id="ferr"></p>
+<button class="b" onclick="responderOcorrencia()">Enviar resposta</button>`;
+    }
+    const l = S.occ.filter(o => gE(o.e)).sort((a, b) => (gE(b.e).op == S.op) - (gE(a.e).op == S.op));
+    const cm = S.rev.filter(r => gE(r.e)).sort((a, b) => (gE(b.e).op == S.op) - (gE(a.e).op == S.op));
+    return `<h2>Ocorrências</h2>${l.map(o => `<div class="it" style="--c:${o.s == 'Resolvida' ? '#1E8E4F' : '#D49A00'}"><b>${esc(o.tp)}</b><span>${esc(gE(o.e).n)}${gE(o.e).op == S.op ? '' : ' · ' + esc(gE(o.e).op)}</span><span style="color:var(--k)">${esc(o.d)}</span><span class="s2">${o.s}</span>${o.rs ? `<span>Resposta: ${esc(o.rs)}</span>` : ''}${gE(o.e).op == S.op ? `<button class="b s" style="margin-top:6px" onclick="S.ro=${o.id};renderizarPainel()">Responder</button>` : '<span class="mut">Somente leitura (outra operadora)</span>'}</div>`).join('') || '<p class="mut">Nenhuma ocorrência na rede.</p>'}<h3>Comentários dos motoristas</h3>${cm.slice(0, 30).map(r => `<div class="it" style="--c:var(--g)"><b>${esc(gE(r.e).n)}${gE(r.e).op == S.op ? '' : ' · ' + esc(gE(r.e).op)}${r.star ? ' · ' + '★'.repeat(+r.star) : ''}</b><span style="color:var(--k)">${esc(r.t)}</span></div>`).join('') || '<p class="mut">Nenhum comentário ainda.</p>'}`;
+}
+
+// -----------------------------------------------------------------------------
+// UC20 – RESPONDER OCORRENCIA
+// Fronteira: F-RESPONDEROCORRENCIA | Controle: C-RESPONDEROCORRENCIA | Entidade: E-OCORRENCIA
+// -----------------------------------------------------------------------------
+// Envia a resposta do operador a uma ocorrência e atualiza a situação.
+function responderOcorrencia() {
+    const t = $('#rt').value.trim();
+    if (!t) {
+        return $('#ferr').textContent = 'Escreva uma resposta.';
+    }
+    act(async () => {
+        applyS(await API('responderOcorrencia', {
+            oid: S.ro,
+            rs: t,
+            s: $('#rs').value
+        }));
+        S.ro = null;
+        renderizarPainel();
+        toast('Resposta enviada.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC21 – EXPORTAR CSV
+// Fronteira: F-EXPORTARCSV | Controle: C-EXPORTARCSV | Entidade: E-ELETROPOSTO, E-CARREGADOR, E-AVALIACAO
+// -----------------------------------------------------------------------------
 // Gera e baixa o relatório em CSV (separador ";" e acentos compatíveis com Excel).
-function csv() {
-    const r = [['Eletroposto', 'Operador', 'Bairro', 'Livres', 'Ocupados', 'Manutencao', 'Fora de servico', 'Demanda simulada %', 'Nota', 'Confiabilidade'], ...G().map(e => {
+function gerarCsv() {
+    const r = [['Eletroposto', 'Operador', 'Bairro', 'Livres', 'Ocupados', 'Manutencao', 'Fora de servico', 'Demanda simulada %', 'Nota', 'Confiabilidade'], ...consultarDadosRede().map(e => {
             const c = k => [...e.ch].filter(x => x == k).length;
             return [
                 e.n,
@@ -2675,65 +2853,107 @@ function csv() {
     a.download = 'evaga-relatorio.csv';
     a.click();
 }
+
+// -----------------------------------------------------------------------------
+// UC22 – BLOQUEAR/LIBERAR OPERADORA
+// Fronteira: F-BLOQUEAROPERADORA | Controle: C-BLOQUEAROPERADORA | Entidade: E-ORGANIZACAO, E-ELETROPOSTO
+// -----------------------------------------------------------------------------
 // Aba "Operadores": lista organizações com bloqueio/liberação; o administrador também cria novas organizações.
-function ops() {
-    return `<h2>Operadores</h2>${orgs().map(o => `<div class="it" style="--c:${S.blk[o] ? '#B3261E' : '#1E8E4F'}"><b>${esc(o)}</b><span>${E.filter(e => e.op == o).length} eletropostos</span><span class="s2">${S.blk[o] ? 'Acesso bloqueado' : 'Cadastro ativo'}</span><button class="b s ${S.blk[o] ? '' : 'r'}" style="margin-top:6px" onclick="blk(decodeURIComponent('${encodeURIComponent(o)}'))">${S.blk[o] ? 'Liberar acesso' : 'Bloquear acesso'}</button></div>`).join('')}
+function exibirOperadoras() {
+    return `<h2>Operadores</h2>${orgs().map(o => `<div class="it" style="--c:${S.blk[o] ? '#B3261E' : '#1E8E4F'}"><b>${esc(o)}</b><span>${E.filter(e => e.op == o).length} eletropostos</span><span class="s2">${S.blk[o] ? 'Bloqueada' : 'Ativa'}</span><button class="b s ${S.blk[o] ? '' : 'r'}" style="margin-top:6px" onclick="alterarBloqueio(decodeURIComponent('${encodeURIComponent(o)}'))">${S.blk[o] ? 'Liberar acesso' : 'Bloquear acesso'}</button></div>`).join('')}
 ${S.role == 'a' ? `<h3>Nova organização</h3>
-<div class="row"><input id="no" placeholder="Nome da operadora" style="flex:1"><button class="b" onclick="addOrg()">Criar</button></div>
+<div class="row"><input id="no" placeholder="Nome da operadora" style="flex:1"><button class="b" onclick="cadastrarOrganizacao()">Criar</button></div>
 <p class="err" id="ferr"></p>` : ''}`;
 }
+
 // Bloqueia ou libera o acesso de uma organização (confirmação antes).
-function blk(o) {
+function alterarBloqueio(o) {
     if (!confirm(`${S.blk[o] ? 'Liberar' : 'Bloquear'} o acesso de ${o}?`)) {
         return;
     }
     act(async () => {
-        applyS(await API('block', { org: o, blocked: !S.blk[o] }));
-        side();
+        applyS(await API('alterarBloqueio', { org: o, blocked: !S.blk[o] }));
+        renderizarPainel();
         toast('Permissão atualizada.');
     });
 }
+
+// -----------------------------------------------------------------------------
+// UC23 – CADASTRAR ORGANIZACAO
+// Fronteira: F-CADASTRARORGANIZACAO | Controle: C-CADASTRARORGANIZACAO | Entidade: E-ORGANIZACAO
+// -----------------------------------------------------------------------------
 // Cria uma nova organização (somente administrador).
-function addOrg() {
+function cadastrarOrganizacao() {
     const n = $('#no').value.trim();
     if (n.length < 2) {
         return $('#ferr').textContent = 'Digite o nome da organização.';
     }
     act(async () => {
-        applyS(await API('org', { name: n }));
-        side();
+        applyS(await API('cadastrarOrganizacao', { name: n }));
+        renderizarPainel();
         toast('Organização criada.');
     });
 }
+
+// -----------------------------------------------------------------------------
+// UC24 – ALTERAR PERFIL DE ACESSO
+// Fronteira: F-ALTERARPERFILACESSO | Controle: C-ALTERARPERFILACESSO | Entidade: E-USUARIO, E-ORGANIZACAO
+// -----------------------------------------------------------------------------
 // Carrega usuários e códigos de credenciamento (aba "Usuários" do administrador).
-function loadUsers() {
+function listarUsuarios() {
     act(async () => {
-        S.users = await API('users');
+        S.users = await API('listarUsuarios');
         try {
-            S.codes = await API('codes');
+            S.codes = await API('listarCodigos');
         } catch (_) {
             S.codes = [];
         }
-        side();
+        renderizarPainel();
     });
 }
+
 // Aba "Usuários" (administrador): altera perfil e organização de cada pessoa e gerencia os códigos de credenciamento.
-function usr() {
+function exibirUsuarios() {
     if (!S.users) {
         return '<p class="mut">Carregando usuários…</p>';
     }
     return `<h2>Usuários</h2>
 <p class="mut">Altere o perfil de acesso. Operadores precisam de uma organização.</p>${S.users.map((u, i) => `<div class="it" style="--c:var(--g)"><b>${esc(u.nome)}</b><span>${esc(u.email || '')}</span><div class="g2"><select id="ur${i}" aria-label="Perfil">${opt(Object.entries(LB), u.role)}</select><select id="uo${i}" aria-label="Organização"><option value="">Sem organização</option>${orgs().map(o => `<option ${u.org == o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>
-<button class="b s" style="margin-top:6px" onclick="setRole(${i})">Salvar</button></div>`).join('')}${codesUI()}`;
+<button class="b s" style="margin-top:6px" onclick="alterarPerfil(${i})">Salvar</button></div>`).join('')}${exibirCodigos()}`;
 }
+
+// Altera o perfil (cidadão, operador, gestor, administrador) e a organização de um usuário.
+function alterarPerfil(i) {
+    const u = S.users[i];
+    const r = $('#ur' + i).value;
+    const o = $('#uo' + i).value;
+    if (r == 'o' && !o) {
+        return toast('Escolha a organização do operador.');
+    }
+    act(async () => {
+        S.users = await API('alterarPerfilAcesso', {
+            id: u.id,
+            role: r,
+            org: o
+        });
+        renderizarPainel();
+        toast('Perfil atualizado.');
+    });
+}
+
+// -----------------------------------------------------------------------------
+// UC25 – DEFINIR CODIGO DE CREDENCIAMENTO
+// Fronteira: F-DEFINIRCODIGO | Controle: C-DEFINIRCODIGO | Entidade: E-CODIGOCREDENCIAMENTO
+// -----------------------------------------------------------------------------
 // Campos dos códigos de credenciamento de operador e gestor, com botões Gerar código e Salvar.
-function codesUI() {
+function exibirCodigos() {
     return S.role == 'a' ? `<h3>Códigos de credenciamento</h3>
 <p class="mut">Quem se cadastrar como operador ou gestor precisa informar o código correspondente.</p>${[['o', 'Operador'], ['g', 'Gestor público']].map(([k, n]) => `<label for="cd${k}">${n}</label>
-<div class="row"><input id="cd${k}" value="${esc(((S.codes || []).find(c => c.role == k) || {}).code || '')}" style="flex:1"><button class="b o" onclick="genCode('${k}')">Gerar código</button><button class="b s" onclick="saveCode('${k}')">Salvar</button></div>`).join('')}<p class="mut">Use “Gerar código” para criar um código aleatório e depois clique em “Salvar” para ativá-lo. O código anterior deixa de valer.</p>` : '';
+<div class="row"><input id="cd${k}" value="${esc(((S.codes || []).find(c => c.role == k) || {}).code || '')}" style="flex:1"><button class="b o" onclick="gerarCodigo('${k}')">Gerar código</button><button class="b s" onclick="salvarCodigo('${k}')">Salvar</button></div>`).join('')}<p class="mut">Use “Gerar código” para criar um código aleatório e depois clique em “Salvar” para ativá-lo. O código anterior deixa de valer.</p>` : '';
 }
+
 // Gera um código aleatório (8 caracteres, sem 0/O/1/I) no formato XXXX-XXXX e coloca no campo. Só vale depois de salvar.
-function genCode(k) {
+function gerarCodigo(k) {
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const a = new Uint32Array(8);
     crypto.getRandomValues(a);
@@ -2746,38 +2966,22 @@ function genCode(k) {
     }
     toast('Código gerado. Clique em Salvar para ativar.');
 }
+
 // Salva o código de credenciamento (mínimo 6 caracteres); o código anterior deixa de valer.
-function saveCode(k) {
+function salvarCodigo(k) {
     const c = $('#cd' + k).value.trim();
     if (c.length < 6) {
         return toast('O código precisa ter 6 caracteres ou mais.');
     }
     act(async () => {
-        S.codes = await API('setcode', { role: k, code: c });
-        side();
+        S.codes = await API('salvarCodigo', { role: k, code: c });
+        renderizarPainel();
         toast('Código atualizado.');
     });
 }
-// Altera o perfil (cidadão, operador, gestor, administrador) e a organização de um usuário.
-function setRole(i) {
-    const u = S.users[i];
-    const r = $('#ur' + i).value;
-    const o = $('#uo' + i).value;
-    if (r == 'o' && !o) {
-        return toast('Escolha a organização do operador.');
-    }
-    act(async () => {
-        S.users = await API('setrole', {
-            id: u.id,
-            role: r,
-            org: o
-        });
-        side();
-        toast('Perfil atualizado.');
-    });
-}
+
 // =============================================================================
-// 13. INICIALIZAÇÃO
+// 11. INICIALIZAÇÃO
 // =============================================================================
 
 // Ao abrir a página: trata links de e-mail, restaura a sessão, carrega os dados, liga o tempo real e atualiza a cada 4 s.
@@ -2787,12 +2991,12 @@ function setRole(i) {
         S.am = 'ver';
     }
     try {
-        setUser((await API('me')).user);
+        liberarAcesso((await API('consultarPerfil')).user);
     } catch (_) {
         // falha ignorada de propósito: não é crítica
     }
     await poll();
-    R();
+    renderizarTela();
     if (!LV) {
         live();
     }
