@@ -63,3 +63,5 @@
 | `saveCode` | `salvarCodigo` |
 | `sub` | `enviarFormularioAcesso` + `validarCredenciais` (UC01), `cadastrarUsuario` (UC02), `enviarLinkRecuperacao` e `salvarNovaSenha` (UC15) |
 | (novo) | `marcarComoLida` (UC14) |
+| (novo) | `acompanharLocalizacao` (GPS em tempo real) e `atualizarPosicaoUsuario` (substitui `livePos`, que era do modo demonstração) |
+| (novo) | Veículos da conta (UC12): `abrirSubabaVeiculo`, `selecionarVeiculo`, `editarVeiculo`, `excluirVeiculo`, `carregarVeiculos`, `definirVeiculoAtivo`, `persistirVeiculos`, `novoIdVeiculo` (`exibirFormularioVeiculo` e `salvarVeiculo` mantêm o nome) |
