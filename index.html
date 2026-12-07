@@ -705,10 +705,6 @@ a.lk {
           <p class="pad">Carregando mapa…</p>
         </div>
 
-        <div class="hint">
-          <b>Modo demonstração:</b> arraste o ponto azul no mapa para simular o seu deslocamento.
-          Distâncias e rota se atualizam.
-        </div>
 
         <div class="leg">
           <span><i style="background:#1E8E4F"></i>Livre</span>
@@ -833,7 +829,7 @@ try {
  * tab        -> aba aberta no painel lateral           | sel   -> id do posto selecionado | mode -> info, rota, aval, prob
  * f          -> filtros da busca (texto, conector, kW, preço, distância, ordenação...)
  * v          -> veículo do usuário (nome, conector, autonomia em km, bateria em %)
- * pos        -> posição do usuário (arrastável no mapa) | hist -> histórico de buscas/consultas
+ * pos        -> posição do usuário (GPS em tempo real) | hist -> histórico de buscas/consultas
  * not        -> notificações | occ -> ocorrências | rev -> comentários | nw -> há novidade para o operador
  * blk        -> organizações bloqueadas | star -> nota em avaliação | rt -> rota calculada
  * cg         -> carregador em edição de status | ro -> ocorrência em resposta | edit -> posto em edição
@@ -1393,10 +1389,10 @@ function initMap() {
     me = new google.maps.Marker({
         map,
         position: S.pos,
-        draggable: true,
-        cursor: 'grab',
+        visible: gpsOk,
+        clickable: false,
         zIndex: 2000,
-        title: 'Você está aqui. Arraste para simular o deslocamento.',
+        title: 'Você está aqui',
         icon: {
             path: google.maps.SymbolPath.CIRCLE,
             scale: 11,
@@ -1406,8 +1402,6 @@ function initMap() {
             strokeWeight: 4
         }
     });
-    me.addListener('drag', e => livePos(e.latLng));
-    me.addListener('dragend', e => livePos(e.latLng, 1));
     map.addListener('click', ev => {
         if (S.tab == 'cad' && $('#sla')) {
             const la = ev.latLng.lat();
@@ -1417,13 +1411,16 @@ function initMap() {
         }
     });
     geocodePend();
+    acompanharLocalizacao();
 }
-// Controle de frequência (throttle) das atualizações ao arrastar o marcador do usuário.
+// Controle de frequência (throttle) das atualizações quando a posição real do usuário muda.
 let t1 = 0;
 let t2 = 0;
-// Atualiza a posição do usuário ao arrastar o marcador azul: recalcula a rota e a lista de distâncias.
-function livePos(ll, end) {
-    S.pos = { lat: ll.lat(), lng: ll.lng() };
+// Verdadeiro depois que o navegador entregou a primeira posição real; id do acompanhamento ativo.
+let gpsOk = false;
+let gpsWatch = null;
+// Recalcula a rota e a lista de distâncias depois que S.pos mudou (end = true força a atualização).
+function atualizarPosicaoUsuario(end) {
     const n = Date.now();
     if (S.mode == 'rota' && S.sel && S.tab == 'busca' && (end || n - t2 > 1500)) {
         t2 = n;
@@ -1435,6 +1432,36 @@ function livePos(ll, end) {
             renderizarPainel();
         }
     }
+}
+// Acompanha o GPS do navegador em tempo real: move o ponto azul e atualiza distâncias e rota a cada nova posição.
+function acompanharLocalizacao() {
+    if (!navigator.geolocation) {
+        toast('Seu navegador não permite localização. Distâncias usam o Centro de Manaus.');
+        return;
+    }
+    if (gpsWatch !== null) {
+        navigator.geolocation.clearWatch(gpsWatch);
+    }
+    gpsWatch = navigator.geolocation.watchPosition(p => {
+        const primeira = !gpsOk;
+        gpsOk = true;
+        S.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+        if (map && me) {
+            me.setPosition(S.pos);
+            me.setVisible(true);
+            if (primeira) {
+                map.setCenter(S.pos);
+                map.setZoom(14);
+            }
+        }
+        atualizarPosicaoUsuario(primeira);
+    }, () => {
+        gpsOk = false;
+        if (me) {
+            me.setVisible(false);
+        }
+        toast('Não foi possível obter sua localização em tempo real. Permita o acesso à localização no navegador.');
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 // Descobre latitude/longitude (Google Geocoder) dos postos que só têm endereço e guarda no cache local.
 async function geocodePend() {
@@ -1562,20 +1589,15 @@ function clearRoute() {
     S.rt = null;
     S.fit = 0;
 }
-// Usa o GPS do navegador para mover o usuário para a posição real.
+// Botão "Usar minha localização": centraliza o mapa na posição real ou pede o acesso ao GPS de novo.
 function geo() {
-    if (!navigator.geolocation) {
-        return toast('Seu navegador não permite localização.');
-    }
-    navigator.geolocation.getCurrentPosition(p => {
-        S.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
-        if (map) {
-            me.setPosition(S.pos);
-            map.setCenter(S.pos);
-            map.setZoom(14);
-        }
+    if (gpsOk && map) {
+        map.setCenter(S.pos);
+        map.setZoom(14);
         renderizarPainel();
-    }, () => toast('Não foi possível obter a localização. Usando o Centro de Manaus.'));
+        return;
+    }
+    acompanharLocalizacao();
 }
 // =============================================================================
 // 9. ESTRUTURA DA TELA (ABAS E PAINEL LATERAL)
@@ -2155,7 +2177,7 @@ function exibirRota(e) {
     const ok = e.c.includes(S.v.conn);
     const alt = E.filter(x => x.id != e.id && x.lat != null && av(x) && x.c.includes(S.v.conn)).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
     return `<h2>Rota até ${esc(e.n)}</h2>
-<p class="mut">Arraste o ponto azul no mapa: a rota é recalculada a partir da nova posição.</p>
+<p class="mut">A rota é recalculada conforme a sua localização em tempo real muda.</p>
 <dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa em linha reta)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd><dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd></dl>${t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
 <div class="row"><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}">Abrir no Google Maps</a></div>
 <h3>Alternativas livres e compatíveis</h3>${alt.map(a => `<button class="it" style="--c:${col(a)}" onclick="selecionarEletroposto(${a.id})"><b>${esc(a.n)}</b><span>${dist(a).toFixed(1)} km, ${mins(a)} min</span></button>`).join('') || '<p class="mut">Nenhuma agora.</p>'}`;
