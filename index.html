@@ -1391,6 +1391,7 @@ function initMap() {
         position: S.pos,
         visible: gpsOk,
         clickable: false,
+        optimized: false,
         zIndex: 2000,
         title: 'Você está aqui',
         icon: {
@@ -1409,6 +1410,19 @@ function initMap() {
             marcarLocalNoMapa(la, lo);
             preencherEnderecoPeloLocal(la, lo);
         }
+    });
+    precisao = new google.maps.Circle({
+        map,
+        center: S.pos,
+        radius: 0,
+        visible: gpsOk,
+        clickable: false,
+        strokeColor: '#1C6FD1',
+        strokeOpacity: 0.4,
+        strokeWeight: 1,
+        fillColor: '#1C6FD1',
+        fillOpacity: 0.12,
+        zIndex: 1
     });
     geocodePend();
     acompanharLocalizacao();
@@ -1433,7 +1447,43 @@ function atualizarPosicaoUsuario(end) {
         }
     }
 }
-// Acompanha o GPS do navegador em tempo real: move o ponto azul e atualiza distâncias e rota a cada nova posição.
+// Círculo azul claro que mostra a precisão do GPS ao redor do ponto azul.
+let precisao;
+// Aplica uma posição recebida do GPS: move o ponto azul, o círculo de precisão e atualiza distâncias e rota.
+function aplicarPosicaoGps(p) {
+    const primeira = !gpsOk;
+    gpsOk = true;
+    S.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    if (map && me) {
+        me.setPosition(S.pos);
+        me.setVisible(true);
+        if (precisao) {
+            precisao.setCenter(S.pos);
+            precisao.setRadius(p.coords.accuracy || 0);
+            precisao.setVisible(true);
+        }
+        if (primeira) {
+            map.setCenter(S.pos);
+            map.setZoom(15);
+        }
+    }
+    atualizarPosicaoUsuario(primeira);
+}
+// Trata falha do GPS. Timeout (código 3) não esconde o ponto: o próximo sinal chega sozinho.
+function falhaGps(err) {
+    if (err && err.code == 3) {
+        return;
+    }
+    gpsOk = false;
+    if (me) {
+        me.setVisible(false);
+    }
+    if (precisao) {
+        precisao.setVisible(false);
+    }
+    toast(err && err.code == 1 ? 'Permita o acesso à localização no navegador para ver o ponto azul.' : 'Não foi possível obter sua localização. Use https e ative o GPS do aparelho.');
+}
+// Acompanha o GPS do navegador em tempo real: primeiro pede uma posição rápida, depois segue acompanhando.
 function acompanharLocalizacao() {
     if (!navigator.geolocation) {
         toast('Seu navegador não permite localização. Distâncias usam o Centro de Manaus.');
@@ -1442,26 +1492,8 @@ function acompanharLocalizacao() {
     if (gpsWatch !== null) {
         navigator.geolocation.clearWatch(gpsWatch);
     }
-    gpsWatch = navigator.geolocation.watchPosition(p => {
-        const primeira = !gpsOk;
-        gpsOk = true;
-        S.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
-        if (map && me) {
-            me.setPosition(S.pos);
-            me.setVisible(true);
-            if (primeira) {
-                map.setCenter(S.pos);
-                map.setZoom(14);
-            }
-        }
-        atualizarPosicaoUsuario(primeira);
-    }, () => {
-        gpsOk = false;
-        if (me) {
-            me.setVisible(false);
-        }
-        toast('Não foi possível obter sua localização em tempo real. Permita o acesso à localização no navegador.');
-    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    navigator.geolocation.getCurrentPosition(aplicarPosicaoGps, falhaGps, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
+    gpsWatch = navigator.geolocation.watchPosition(aplicarPosicaoGps, falhaGps, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 // Descobre latitude/longitude (Google Geocoder) dos postos que só têm endereço e guarda no cache local.
 async function geocodePend() {
