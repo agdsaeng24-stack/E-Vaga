@@ -4,7 +4,7 @@ Sistema web para localizar eletropostos em Manaus: o motorista vê no mapa os ca
 
 - **Site publicado:** https://steady-pasca-b4cc80.netlify.app
 - **Perfis:** Visitante (sem conta), Cidadão, Operador, Gestor público e Administrador
-- **Tecnologias:** HTML e JavaScript em página única (sem framework), Supabase (banco PostgreSQL, login e tempo real), Google Maps (mapa, endereços e rotas), Netlify (publicação)
+- **Tecnologias:** HTML e JavaScript em página única (sem framework), Supabase (banco PostgreSQL, login e tempo real), Google Maps (mapa, endereços e rotas; se a rota do Google falhar, usa o OSRM, gratuito e sem chave), Netlify (publicação)
 - **Banco de dados:** `banco_supabase.sql` (tabelas, regras de segurança RLS, gatilhos de notificação e funções)
 
 ## Como rodar localmente
