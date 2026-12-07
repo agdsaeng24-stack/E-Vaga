@@ -2203,6 +2203,8 @@ async function solicitarRota() {
 let rotaOrigem = null;
 let rotaT = 0;
 let rotaBusy = false;
+// Motivo da última falha de rota (mostrado no painel para ajudar a diagnosticar a chave/API).
+let rotaErro = '';
 // Distância em metros entre dois pontos {lat, lng} (fórmula de haversine).
 function distM(a, b) {
     const r = Math.PI / 180;
@@ -2211,6 +2213,7 @@ function distM(a, b) {
 }
 // Rota pelas ruas: tenta a Routes API (REST) e, se falhar, o DirectionsService do Maps JS. Devolve null se nenhuma funcionar.
 async function rotaPelasRuas(e) {
+    const erros = [];
     try {
         const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
             method: 'POST',
@@ -2237,6 +2240,7 @@ async function rotaPelasRuas(e) {
             path: google.maps.geometry.encoding.decodePath(x.polyline.encodedPolyline)
         };
     } catch (err) {
+        erros.push('Routes API: ' + (err.message || err));
         console.warn('[rota] Routes API falhou, tentando DirectionsService:', err.message || err);
     }
     try {
@@ -2252,8 +2256,10 @@ async function rotaPelasRuas(e) {
             path: res.routes[0].overview_path
         };
     } catch (err) {
+        erros.push(err.message || String(err));
         console.warn('[rota] DirectionsService falhou:', err.message || err);
     }
+    rotaErro = erros.join(' | ');
     return null;
 }
 
@@ -2340,7 +2346,7 @@ function exibirRota(e) {
     const alt = E.filter(x => x.id != e.id && x.lat != null && av(x) && (!tv || x.c.includes(S.v.conn))).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
     return `<h2>Rota até ${esc(e.n)}</h2>
 <p class="mut">A rota é recalculada conforme a sua localização em tempo real muda.</p>
-<dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd>${tv ? `<dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd>` : '<dt>Veículo</dt><dd>Cadastre um veículo para ver a compatibilidade.</dd>'}</dl>${tv && t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${t.est ? '<p class="err">Não foi possível traçar o trajeto pelas ruas agora. A linha tracejada mostra só a direção em linha reta. Tente de novo em instantes ou use o Google Maps abaixo.</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
+<dl><dt>Distância</dt><dd>${t.km.toFixed(1)} km${t.est ? ' (estimativa)' : ''}</dd><dt>Tempo</dt><dd>${t.min} min de carro</dd>${tv ? `<dt>Conector</dt><dd>${ok ? 'Compatível' : 'Incompatível com ' + esc(S.v.conn)}</dd><dt>Autonomia atual</dt><dd>${rng().toFixed(0)} km</dd>` : '<dt>Veículo</dt><dd>Cadastre um veículo para ver a compatibilidade.</dd>'}</dl>${tv && t.km > rng() ? '<p class="err">A autonomia atual pode não ser suficiente para chegar.</p>' : ''}${t.est ? '<p class="err">Não foi possível traçar o trajeto pelas ruas agora. A linha tracejada mostra só a direção em linha reta. Tente de novo em instantes ou use o Google Maps abaixo.</p><p class=\"mut\">Detalhe técnico: ${esc(rotaErro)}</p>' : ''}${av(e) ? '' : '<p class="err">Este ponto está sem carregador livre agora.</p>'}
 <div class="row"><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}&travelmode=driving">Abrir no Google Maps</a></div>
 <h3>${tv ? 'Alternativas livres e compatíveis' : 'Alternativas livres'}</h3>${alt.map(a => `<button class="it" style="--c:${col(a)}" onclick="selecionarEletroposto(${a.id})"><b>${esc(a.n)}</b><span>${dist(a).toFixed(1)} km, ${mins(a)} min</span></button>`).join('') || '<p class="mut">Nenhuma agora.</p>'}`;
 }
