@@ -392,6 +392,33 @@ main {
     color: #fff;
 }
 
+/* Subabas dentro de uma aba (ex.: Veículo > Meus veículos / Cadastrar veículo) */
+.subtabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--l);
+    padding-bottom: 8px;
+}
+
+.subtabs button {
+    flex: 1 1 0;
+    border: 1px solid var(--l);
+    background: var(--w);
+    padding: 8px 10px;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 99px;
+    cursor: pointer;
+    color: var(--m);
+}
+
+.subtabs [aria-selected=true] {
+    background: var(--g);
+    border-color: var(--g);
+    color: #fff;
+}
+
 /* ----------------------------------------------------------------------
    Grades de 2 e 3 colunas
    ---------------------------------------------------------------------- */
@@ -828,7 +855,8 @@ try {
  * rec        -> true durante recuperação/verificação   | am    -> modo da tela de login: login, reg, rec, newpw, ver
  * tab        -> aba aberta no painel lateral           | sel   -> id do posto selecionado | mode -> info, rota, aval, prob
  * f          -> filtros da busca (texto, conector, kW, preço, distância, ordenação...)
- * v          -> veículo do usuário (nome, conector, autonomia em km, bateria em %)
+ * v          -> veículo ATIVO do usuário (nome, conector, autonomia em km, bateria em %) | vs -> todos os veículos da conta | vid -> id do ativo
+ * vsub       -> subaba de Veículo (lista ou novo) | vedit -> id do veículo em edição
  * pos        -> posição do usuário (GPS em tempo real) | hist -> histórico de buscas/consultas
  * not        -> notificações | occ -> ocorrências | rev -> comentários | nw -> há novidade para o operador
  * blk        -> organizações bloqueadas | star -> nota em avaliação | rt -> rota calculada
@@ -861,6 +889,10 @@ let S = {
         aut: 220,
         bat: 60
     },
+    vs: [],
+    vid: null,
+    vsub: 'lista',
+    vedit: null,
     pos: { lat: -3.119, lng: -60.0217 },
     hist: [],
     not: [],
@@ -1849,9 +1881,7 @@ function liberarAcesso(j) {
     S.user = j;
     S.role = j.role;
     S.op = j.org || '';
-    if (j.v) {
-        S.v = j.v;
-    }
+    carregarVeiculos(j.v);
     S.guest = false;
     live();
     kick();
@@ -1875,6 +1905,7 @@ async function sair() {
     S.role = null;
     S.guest = false;
     S.am = 'login';
+    carregarVeiculos(null);
     clearRoute();
     renderizarTela();
 }
@@ -2666,19 +2697,78 @@ function exibirRelatorio() {
 // UC12 – CADASTRAR VEICULO ELETRICO
 // Fronteira: F-CADASTRARVEICULO | Controle: C-CADASTRARVEICULO | Entidade: E-VEICULO
 // -----------------------------------------------------------------------------
-// Aba "Veículo": nome, conector, autonomia e bateria; mostra se o carro alcança os postos.
-function exibirFormularioVeiculo() {
-    return `<h2>Meu veículo elétrico</h2>
-<p class="mut">Usado para indicar compatibilidade e autonomia nas rotas.</p>
-<label for="vm">Marca e modelo</label>
-<input id="vm" value="${esc(S.v.m)}"><label for="vc">Conector</label>
-<select id="vc">${CONN.map(c => `<option ${S.v.conn == c ? 'selected' : ''}>${c}</option>`).join('')}</select><label for="va">Autonomia total (km)</label>
-<input id="va" type="number" value="${S.v.aut}"><label for="vb">Bateria atual (%)</label>
-<input id="vb" type="number" value="${S.v.bat}"><p class="err" id="ferr"></p>
-<button class="b" onclick="salvarVeiculo()">Salvar veículo</button>${S.user ? '' : '<p class="mut">Sem login, o veículo vale só nesta sessão.</p>'}`;
+// Veículo padrão usado enquanto a conta não tem nenhum veículo cadastrado.
+const VEICULO_PADRAO = { m: 'Meu veículo', conn: 'CCS2', aut: 220, bat: 60 };
+// Gera um id curto e único para um veículo novo.
+const novoIdVeiculo = () => 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Recebe o que está salvo no perfil (v) e monta a lista de veículos da conta.
+// Aceita o formato novo { lista, ativo } e o formato antigo (um veículo só: { m, conn, aut, bat }).
+function carregarVeiculos(v) {
+    S.vs = [];
+    if (v && Array.isArray(v.lista)) {
+        S.vs = v.lista.filter(x => x && x.m);
+        S.vid = v.ativo;
+    } else if (v && v.m) {
+        S.vs = [{ ...v, id: novoIdVeiculo() }];
+        S.vid = S.vs[0].id;
+    }
+    S.vsub = 'lista';
+    S.vedit = null;
+    definirVeiculoAtivo();
 }
-
-// Salva os dados do veículo (no perfil, se estiver logado).
+// Define S.v (veículo usado em compatibilidade, autonomia e rotas): o escolhido, o primeiro da lista ou o padrão.
+function definirVeiculoAtivo() {
+    const ativo = S.vs.find(x => x.id == S.vid) || S.vs[0];
+    S.vid = ativo ? ativo.id : null;
+    S.v = ativo || { ...VEICULO_PADRAO };
+}
+// Grava a lista de veículos no perfil da conta (visitante: vale só nesta sessão) e redesenha o painel.
+async function persistirVeiculos(msg) {
+    definirVeiculoAtivo();
+    if (S.user) {
+        await API('salvarVeiculo', { lista: S.vs, ativo: S.vid });
+    }
+    renderizarPainel();
+    toast(msg);
+}
+// Troca a subaba de Veículo: "lista" (Meus veículos) ou "novo" (Cadastrar veículo).
+function abrirSubabaVeiculo(sub) {
+    S.vsub = sub;
+    if (sub == 'lista') {
+        S.vedit = null;
+    }
+    renderizarPainel();
+}
+// Aba "Veículo", com duas subabas: Meus veículos (lista, escolher o ativo, editar, excluir) e Cadastrar veículo.
+function exibirFormularioVeiculo() {
+    const sub = S.vsub == 'novo' ? 'novo' : 'lista';
+    const subabas = `<div class="subtabs" role="tablist">
+<button role="tab" aria-selected="${sub == 'lista'}" onclick="abrirSubabaVeiculo('lista')">Meus veículos (${S.vs.length})</button>
+<button role="tab" aria-selected="${sub == 'novo'}" onclick="S.vedit=null;abrirSubabaVeiculo('novo')">${S.vedit ? 'Editar veículo' : 'Cadastrar veículo'}</button></div>`;
+    const aviso = S.user ? '' : '<p class="mut">Sem login, os veículos valem só nesta sessão. Entre na sua conta para salvá-los.</p>';
+    if (sub == 'novo') {
+        const v = S.vs.find(x => x.id == S.vedit) || { m: '', pl: '', conn: S.v.conn, aut: '', bat: 100 };
+        return `<h2>${S.vedit ? 'Editar veículo' : 'Cadastrar veículo'}</h2>${subabas}
+<label for="vm">Marca e modelo</label>
+<input id="vm" value="${esc(v.m)}" placeholder="Ex.: BYD Dolphin"><label for="vp">Placa (opcional)</label>
+<input id="vp" value="${esc(v.pl || '')}" maxlength="8" placeholder="Ex.: ABC1D23"><label for="vc">Conector</label>
+<select id="vc">${CONN.map(c => `<option ${v.conn == c ? 'selected' : ''}>${c}</option>`).join('')}</select><label for="va">Autonomia total (km)</label>
+<input id="va" type="number" value="${v.aut}"><label for="vb">Bateria atual (%)</label>
+<input id="vb" type="number" value="${v.bat}"><p class="err" id="ferr"></p>
+<button class="b" onclick="salvarVeiculo()">${S.vedit ? 'Salvar alterações' : 'Salvar veículo'}</button>${aviso}`;
+    }
+    const lista = S.vs.map(v => {
+        const ativo = v.id == S.vid;
+        return `<div class="it" style="--c:${ativo ? '#1E8E4F' : '#6B7A72'};cursor:default"><b>${esc(v.m)}${ativo ? ' (em uso)' : ''}</b>
+<span>${v.pl ? 'Placa ' + esc(v.pl) + ' · ' : ''}${esc(v.conn)} · ${v.aut} km de autonomia · bateria ${v.bat}%</span>
+<div class="row" style="margin-top:8px">${ativo ? '' : `<button class="b s" onclick="selecionarVeiculo('${v.id}')">Usar este</button>`}<button class="b o s" onclick="editarVeiculo('${v.id}')">Editar</button><button class="b r s" onclick="excluirVeiculo('${v.id}')">Excluir</button></div></div>`;
+    }).join('');
+    return `<h2>Meus veículos elétricos</h2>${subabas}
+<p class="mut">O veículo "em uso" define a compatibilidade de conector e a autonomia nas rotas.</p>
+${lista || '<p class="mut">Você ainda não cadastrou nenhum veículo. Abra a subaba "Cadastrar veículo".</p>'}
+<button class="b" onclick="S.vedit=null;abrirSubabaVeiculo('novo')">+ Cadastrar outro veículo</button>${aviso}`;
+}
+// Cadastra um veículo novo na conta ou salva as alterações do que está em edição.
 function salvarVeiculo() {
     const a = +$('#va').value;
     const b = +$('#vb').value;
@@ -2686,18 +2776,52 @@ function salvarVeiculo() {
         return $('#ferr').textContent = 'Informe o modelo, autonomia maior que 0 e bateria de 0 a 100.';
     }
     const v = {
+        id: S.vedit || novoIdVeiculo(),
         m: $('#vm').value.trim(),
+        pl: $('#vp').value.trim().toUpperCase(),
         conn: $('#vc').value,
         aut: a,
         bat: b
     };
     act(async () => {
-        if (S.user) {
-            await API('salvarVeiculo', v);
+        const i = S.vs.findIndex(x => x.id == v.id);
+        if (i >= 0) {
+            S.vs[i] = v;
+        } else {
+            S.vs.push(v);
         }
-        S.v = v;
-        renderizarPainel();
-        toast('Veículo salvo.');
+        // O primeiro veículo cadastrado, ou o que acabou de ser editado, passa a ser o veículo em uso.
+        if (!S.vid || i < 0 && S.vs.length == 1) {
+            S.vid = v.id;
+        }
+        const editando = !!S.vedit;
+        S.vedit = null;
+        S.vsub = 'lista';
+        await persistirVeiculos(editando ? 'Veículo atualizado.' : 'Veículo cadastrado.');
+    });
+}
+// Define qual veículo da conta fica em uso.
+function selecionarVeiculo(id) {
+    act(async () => {
+        S.vid = id;
+        await persistirVeiculos('Veículo em uso alterado.');
+    });
+}
+// Abre o formulário de cadastro preenchido com o veículo escolhido.
+function editarVeiculo(id) {
+    S.vedit = id;
+    S.vsub = 'novo';
+    renderizarPainel();
+}
+// Remove um veículo da conta (pede confirmação).
+function excluirVeiculo(id) {
+    const v = S.vs.find(x => x.id == id);
+    if (!v || !confirm('Excluir o veículo "' + v.m + '"?')) {
+        return;
+    }
+    act(async () => {
+        S.vs = S.vs.filter(x => x.id != id);
+        await persistirVeiculos('Veículo excluído.');
     });
 }
 
